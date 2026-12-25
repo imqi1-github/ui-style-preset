@@ -81,10 +81,10 @@ test/patch.test.js          单元测试
 cd A:\vscode-ui-style-preset
 
 node --test test/              # 跑单元测试
-node scripts/build-vsix.js     # 生成 dist/local-style.ui-style-preset-0.1.0.vsix
+node scripts/build-vsix.js     # 生成 dist/imqi1.ui-style-preset-0.1.0.vsix
 
 # 安装
-code --install-extension dist\local-style.ui-style-preset-0.1.0.vsix
+code --install-extension dist\imqi1.ui-style-preset-0.1.0.vsix
 ```
 
 安装后在设置里配置 `uiStylePreset.sidebarStyle`，执行命令面板中的
@@ -100,13 +100,13 @@ code --install-extension dist\local-style.ui-style-preset-0.1.0.vsix
 
 本扩展可以发布到 [Visual Studio Marketplace](https://marketplace.visualstudio.com/)：
 
-1. 登录 [Azure DevOps](https://dev.azure.com) → 创建组织 → 打开 [Marketplace 管理页](https://marketplace.visualstudio.com/manage) 创建 publisher（名称需与 `package.json` 的 `publisher` 一致，当前为 `local-style`；如果换成已有 ID，请同时改 `package.json` 和本 README）。
+1. 登录 [Azure DevOps](https://dev.azure.com) → 创建组织 → 打开 [Marketplace 管理页](https://marketplace.visualstudio.com/manage) 创建 publisher（名称需与 `package.json` 的 `publisher` 一致，当前为 `imqi1`；如果换成已有 ID，请同时改 `package.json` 和本 README）。
 2. 在 Azure DevOps 生成带 **Marketplace → Manage** 权限的 Personal Access Token（PAT）。
 3. 首次发布：
 
    ```bash
    cd A:\vscode-ui-style-preset
-   npx @vscode/vsce login local-style        # 粘贴 PAT
+   npx @vscode/vsce login imqi1        # 粘贴 PAT
    npx @vscode/vsce publish --no-dependencies
    ```
 
