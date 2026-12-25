@@ -82,7 +82,7 @@ test/patch.test.js          单元测试
 ```bash
 cd A:\vscode-ui-style-preset
 
-node --test test/              # 跑单元测试
+node --test "test/*.test.js"   # 跑单元测试
 node scripts/build-vsix.js     # 生成 dist/imqi1.ui-style-preset-0.1.0.vsix
 
 # 安装
