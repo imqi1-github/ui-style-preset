@@ -6,11 +6,11 @@
 	"publisher": "imqi1",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/imqi1/ui-style-preset.git"
+		"url": "https://github.com/imqi1-github/ui-style-preset.git"
 	},
-	"homepage": "https://github.com/imqi1/ui-style-preset#readme",
+	"homepage": "https://github.com/imqi1-github/ui-style-preset#readme",
 	"bugs": {
-		"url": "https://github.com/imqi1/ui-style-preset/issues"
+		"url": "https://github.com/imqi1-github/ui-style-preset/issues"
 	},
 	"license": "MIT",
 	"engines": {

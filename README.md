@@ -104,18 +104,18 @@ code --install-extension dist\imqi1.ui-style-preset-0.1.0.vsix
 
 首次配置（一次性）：
 
-1. 在 GitHub 创建仓库（例如 `imqi1/ui-style-preset`，public 或 private 均可），把本地仓库推送上去：
+1. 在 GitHub 创建仓库（仓库 `imqi1-github/ui-style-preset`，public 或 private 均可），把本地仓库推送上去：
 
    ```bash
    cd A:\vscode-ui-style-preset
-   git remote add origin https://github.com/imqi1/ui-style-preset.git
+   git remote add origin https://github.com/imqi1-github/ui-style-preset.git
    git push -u origin main
    ```
 
 2. 打开 [Marketplace 发布管理页](https://marketplace.visualstudio.com/manage) → **Create publisher**，ID 填 `imqi1`（与 `package.json` 的 `publisher` 一致）。
 3. 进入 publisher → **Trusted Publishing** → **Create**：
    - 名称：`Release workflow`
-   - Repository owner：`imqi1`
+   - Repository owner：`imqi1-github`
    - Repository name：`ui-style-preset`
    - Workflow filename：`publish.yml`
    - Environment：留空
