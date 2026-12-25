@@ -1,0 +1,131 @@
+# UI Style Preset（侧边栏风格预设）
+> **注意**：本扩展通过打补丁的方式修改 VS Code 安装目录里的文件（`workbench.desktop.main.css`、`workbench.desktop.main.js`、`sessions.desktop.main.*`、webview `index.html`、`product.json` checksums），安装前请知悉并在卸载/更新前阅读“卸载与还原”。修改前会自动备份原始文件到 `~/.vscode-ui-style-preset/backups/`。
+
+
+仿 `subframe7536.custom-ui-style`（Custom UI Style）的本地扩展：把此前手写在 `settings.json`
+里的全部自定义 CSS 收进预设文件，用**一条设置项**切换侧边栏风格。
+
+## 设置项
+
+| 设置项 | 说明 |
+| --- | --- |
+| `uiStylePreset.sidebarStyle` | 侧边栏风格：`vscode` = VSCode 原生；`jetbrains` = 仿 JetBrains IDE 竖向侧边栏风格 |
+| `uiStylePreset.font.monospace` | 全局等宽字体（留空不修改） |
+| `uiStylePreset.font.sansSerif` | 全局无衬线字体（留空不修改） |
+| `uiStylePreset.webview.stylesheet` | 注入 webview（Markdown 预览等）的 CSS 对象 |
+| `uiStylePreset.webview.enable` | 是否注入 webview 样式，默认 `true` |
+| `uiStylePreset.webview.removeCSP` | 是否移除 webview 的 CSP 限制，默认 `true` |
+| `uiStylePreset.watch` | 设置变更后自动应用，默认 `true` |
+| `uiStylePreset.reloadWithoutPrompting` | 应用/还原后直接重载窗口，不弹提示，默认 `false` |
+
+示例：
+
+```jsonc
+{
+  "uiStylePreset.sidebarStyle": "jetbrains",
+  "uiStylePreset.font.monospace": "'PingFang SC', 'PingFang' ,'Microsoft YaHei'",
+  "uiStylePreset.font.sansSerif": "'PingFang SC', 'PingFang' ,'Microsoft YaHei'"
+}
+```
+
+在命令面板中还有两个命令：
+
+- `UI Style Preset: 应用当前预设并重新加载窗口`（`uiStylePreset.apply`）
+- `UI Style Preset: 移除预设（还原为未注入状态）并重新加载窗口`（`uiStylePreset.rollback`）
+
+## 预设存放位置
+
+- `presets/jetbrains-sidebar.css`：仿 JetBrains 竖向侧边栏风格的全部本地 CSS（88 条规则，与之前 `custom-ui-style.stylesheet` 内容一致）。
+- 以后新增风格：在 `presets/` 放一个新的 CSS 文件，在 `src/core/patch.js` 的 `PRESET_FILES` 与 `package.json` 的 `sidebarStyle.enum` 里各加一项即可。
+
+## 工作原理（与 custom-ui-style 相同的打补丁思路）
+
+1. 扩展启动时（`onStartupFinished`）或相关设置变化时，读取 `uiStylePreset.sidebarStyle`。
+2. 如果选中的是内置风格，就把 `presets/<风格>.css` 拼成一段带标记的 CSS：
+
+   ```css
+   /* UI Style Preset Start */
+   ...预设 CSS...
+   /* UI Style Preset End */
+   ```
+
+   追加到 VS Code 的 `resources/app/out/vs/workbench/workbench.desktop.main.css`（Web 版为 `workbench.web.main.css`）。
+3. 同时按 `uiStylePreset.font.*` 生成字体 CSS 写入 workbench / sessions 的 CSS，并替换 `workbench.desktop.main.js`、`sessions.desktop.main.js` 里的默认字体字符串；按 `uiStylePreset.webview.*` 给 webview 的 `pre/index.html` 注入样式并处理 CSP。
+4. 修改前把每个文件的原始内容备份到 `~/.vscode-ui-style-preset/backups/<appRoot 哈希>/`；`product.json` 里对应文件的 checksums 会同步刷新。
+5. 首次遇到某个 `appRoot` 时：
+   - 如果安装目录里有 custom-ui-style 留下的 `*.custom-ui-style.*` 备份，用它们作为原始基线；
+   - 否则把当前文件（去掉我们/custom-ui-style 注入的块）作为基线。
+   - 备份按 `appRoot` 隔离，VS Code 更新到新版本（新的 commit 目录）后会重新抓取基线，不会拿旧版本 CSS/JS 覆盖新版本。
+6. `uiStylePreset.sidebarStyle` 切回 `vscode` 时，只移除预设 CSS 块（字体 / webview 设置仍按设置生效）；命令 `uiStylePreset.rollback` 则把所有被修改文件完整还原为原始内容。
+
+## 目录结构
+
+```
+package.json                扩展清单与设置项定义
+presets/jetbrains-sidebar.css  仿 JetBrains 竖向侧边栏预设 CSS
+res/icon.png                扩展图标（128×128）
+CHANGELOG.md                更新日志
+src/core/patch.js           纯 Node 的打补丁引擎（可单测）
+src/core/zip.js             零依赖 ZIP 打包（打 VSIX 用）
+src/extension.js            VS Code 扩展入口
+src/uninstall.js            卸载时还原文件
+scripts/build-vsix.js       构建 VSIX
+test/patch.test.js          单元测试
+```
+
+## 开发与构建
+
+零依赖，Node 22+（本机 Node 26）。
+
+```bash
+cd A:\vscode-ui-style-preset
+
+node --test test/              # 跑单元测试
+node scripts/build-vsix.js     # 生成 dist/local-style.ui-style-preset-0.1.0.vsix
+
+# 安装
+code --install-extension dist\local-style.ui-style-preset-0.1.0.vsix
+```
+
+安装后在设置里配置 `uiStylePreset.sidebarStyle`，执行命令面板中的
+`UI Style Preset: 应用当前预设并重新加载窗口`，或直接重新加载窗口。
+
+## 与 custom-ui-style 共存说明
+
+本扩展与 `subframe7536.custom-ui-style` 修改的是同一批 VS Code 文件，**不要同时启用**：
+启用本扩展前请卸载/禁用 custom-ui-style，并把 `custom-ui-style.*` 设置迁移为 `uiStylePreset.*`。
+本扩展会识别 custom-ui-style 留下的 `*.custom-ui-style.*` 备份作为原始基线，因此无需手动还原文件。
+
+## 发布到 VS Code 扩展市场
+
+本扩展可以发布到 [Visual Studio Marketplace](https://marketplace.visualstudio.com/)：
+
+1. 登录 [Azure DevOps](https://dev.azure.com) → 创建组织 → 打开 [Marketplace 管理页](https://marketplace.visualstudio.com/manage) 创建 publisher（名称需与 `package.json` 的 `publisher` 一致，当前为 `local-style`；如果换成已有 ID，请同时改 `package.json` 和本 README）。
+2. 在 Azure DevOps 生成带 **Marketplace → Manage** 权限的 Personal Access Token（PAT）。
+3. 首次发布：
+
+   ```bash
+   cd A:\vscode-ui-style-preset
+   npx @vscode/vsce login local-style        # 粘贴 PAT
+   npx @vscode/vsce publish --no-dependencies
+   ```
+
+4. 之后每次改动：先改 `package.json` 的 `version`（例如 0.1.1），再执行 `npx @vscode/vsce publish --no-dependencies`。
+
+发布前注意：
+
+- 本扩展会修改 VS Code 安装目录的文件（CSS / JS / webview HTML / product.json checksums），这属于“patch VS Code 安装文件”类扩展；市场允许上架，但建议在 README 顶部明确写出风险与备份位置（见下方“卸载与还原”）。
+- 不要同时安装/启用 `subframe7536.custom-ui-style`，两者修改同一批文件；迁移方式见上文。
+- VS Code 更新后（安装目录 commit 变化）本扩展会自动按新安装目录重新抓基线并重打补丁。
+- 建议发布前在干净的 VS Code 安装上验证一次安装 → 应用 → 改设置 → 卸载 → 还原全流程。
+
+## 卸载与还原
+
+- 命令面板执行 **UI Style Preset: 移除预设（还原为未注入状态）并重新加载窗口**（`uiStylePreset.rollback`）会还原全部被修改文件。
+- 扩展的 `vscode:uninstall` 脚本（`src/uninstall.js`）会在支持卸载脚本的环境下自动执行同样的还原；注意 VS Code 命令行 `--uninstall-extension` 不会执行 `vscode:uninstall`，命令行卸载前请先在窗口里执行 rollback 命令。
+- 原始文件备份在 `~/.vscode-ui-style-preset/backups/<安装目录哈希>/`；状态在 `~/.vscode-ui-style-preset/state.json`。
+- VS Code 重新安装/更新覆盖安装目录后，补丁会消失，重新打开窗口时扩展会自动重新应用。
+
+## 许可
+
+MIT。打补丁思路与部分实现参考 [subframe7536/vscode-custom-ui-style](https://github.com/subframe7536/vscode-custom-ui-style)（MIT）。

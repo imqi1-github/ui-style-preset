@@ -1,0 +1,133 @@
+{
+	"name": "ui-style-preset",
+	"displayName": "UI Style Preset（侧边栏风格预设）",
+	"description": "仿 Custom UI Style 的本地 UI 风格预设扩展：用一条设置项切换侧边栏风格（VSCode 原生 / 仿 JetBrains IDE 竖向风格），内置本地编写的全部自定义 CSS。",
+	"version": "0.1.0",
+	"publisher": "local-style",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/local-style/ui-style-preset.git"
+	},
+	"homepage": "https://github.com/local-style/ui-style-preset#readme",
+	"bugs": {
+		"url": "https://github.com/local-style/ui-style-preset/issues"
+	},
+	"license": "MIT",
+	"engines": {
+		"vscode": "^1.92.0"
+	},
+	"categories": [
+		"Themes",
+		"Other"
+	],
+	"extensionKind": [
+		"ui"
+	],
+	"activationEvents": [
+		"onStartupFinished"
+	],
+	"main": "./src/extension.js",
+	"contributes": {
+		"commands": [
+			{
+				"command": "uiStylePreset.apply",
+				"title": "应用当前预设并重新加载窗口",
+				"category": "UI Style Preset"
+			},
+			{
+				"command": "uiStylePreset.rollback",
+				"title": "移除预设（还原为未注入状态）并重新加载窗口",
+				"category": "UI Style Preset"
+			}
+		],
+		"configuration": {
+			"title": "UI Style Preset",
+			"properties": {
+				"uiStylePreset.sidebarStyle": {
+					"scope": "application",
+					"type": "string",
+					"enum": [
+						"vscode",
+						"jetbrains"
+					],
+					"enumDescriptions": [
+						"VSCode 原生侧边栏样式（不注入本地 CSS 预设）",
+						"仿 JetBrains IDE 竖向侧边栏风格（右侧栏竖排、收起为窄轨，内置本地编写的全部自定义 CSS）"
+					],
+					"default": "vscode",
+					"markdownDescription": "侧边栏风格：`vscode` = VSCode 原生；`jetbrains` = 仿 JetBrains IDE 竖向风格（`presets/jetbrains-sidebar.css`）。所有本地编写的 UI CSS 都由这一条设置统一控制开关。"
+				},
+				"uiStylePreset.font.monospace": {
+					"scope": "application",
+					"type": "string",
+					"default": "",
+					"description": "全局等宽字体（作用于编辑器/终端/界面等宽文本，留空则不修改）"
+				},
+				"uiStylePreset.font.sansSerif": {
+					"scope": "application",
+					"type": "string",
+					"default": "",
+					"description": "全局无衬线字体（作用于界面文本与 webview，留空则不修改）"
+				},
+				"uiStylePreset.webview.stylesheet": {
+					"scope": "application",
+					"type": "object",
+					"default": {},
+					"description": "注入到 webview（如 Markdown 预览、扩展面板）的 CSS 对象"
+				},
+				"uiStylePreset.webview.enable": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "是否注入 webview 样式"
+				},
+				"uiStylePreset.webview.removeCSP": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "移除 webview 的 Content-Security-Policy 限制（否则按脚本内容重算 sha256）"
+				},
+				"uiStylePreset.watch": {
+					"scope": "application",
+					"type": "boolean",
+					"default": true,
+					"description": "修改 uiStylePreset.* 设置后自动应用并提示重新加载窗口"
+				},
+				"uiStylePreset.reloadWithoutPrompting": {
+					"scope": "application",
+					"type": "boolean",
+					"default": false,
+					"description": "应用或还原预设后直接重新加载窗口，不弹出确认提示"
+				}
+			}
+		}
+	},
+	"icon": "res/icon.png",
+	"keywords": [
+		"sidebar",
+		"jetbrains",
+		"ui",
+		"css",
+		"style",
+		"customization",
+		"theme",
+		"layout"
+	],
+	"galleryBanner": {
+		"color": "#f3f3f3",
+		"theme": "light"
+	},
+	"files": [
+		"src/**",
+		"presets/**",
+		"res/**",
+		"README.md",
+		"LICENSE",
+		"CHANGELOG.md"
+	],
+	"scripts": {
+		"test": "node --test test/",
+		"build": "node scripts/build-vsix.js",
+		"vscode:uninstall": "node ./src/uninstall.js"
+	}
+}

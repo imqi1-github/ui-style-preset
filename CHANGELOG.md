@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0
+
+- 初始版本：仿 `custom-ui-style` 的本地 UI 风格预设扩展。
+- `uiStylePreset.sidebarStyle` 一条设置切换侧边栏风格：`vscode`（原生）/ `jetbrains`（仿 JetBrains IDE 竖向侧边栏）。
+- 内置 `presets/jetbrains-sidebar.css`，囊括原来写在 `custom-ui-style.stylesheet` 里的全部本地 CSS（88 条规则）。
+- 字体：`uiStylePreset.font.monospace`、`uiStylePreset.font.sansSerif`。
+- Webview 样式：`uiStylePreset.webview.stylesheet`、`uiStylePreset.webview.enable`、`uiStylePreset.webview.removeCSP`。
+- 命令：`UI Style Preset: 应用当前预设并重新加载窗口`、`UI Style Preset: 移除预设（还原为未注入状态）并重新加载窗口`。
+- 修改 VS Code 安装目录文件（`workbench.desktop.main.css`、`workbench.desktop.main.js`、`sessions.desktop.main.*`、webview `index.html`、`product.json` checksums）前自动备份到 `~/.vscode-ui-style-preset/backups/<安装目录哈希>/`，按安装目录隔离，VS Code 更新后自动重抓基线。
