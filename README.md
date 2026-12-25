@@ -71,6 +71,8 @@ src/extension.js            VS Code 扩展入口
 src/uninstall.js            卸载时还原文件
 scripts/build-vsix.js       构建 VSIX
 test/patch.test.js          单元测试
+.github/workflows/publish.yml  GitHub Actions 自动发布（OIDC Trusted Publishing）
+.github/workflows/ci.yml       推送/PR 时跑测试
 ```
 
 ## 开发与构建
@@ -96,28 +98,38 @@ code --install-extension dist\imqi1.ui-style-preset-0.1.0.vsix
 启用本扩展前请卸载/禁用 custom-ui-style，并把 `custom-ui-style.*` 设置迁移为 `uiStylePreset.*`。
 本扩展会识别 custom-ui-style 留下的 `*.custom-ui-style.*` 备份作为原始基线，因此无需手动还原文件。
 
-## 发布到 VS Code 扩展市场
+## 发布到 VS Code 扩展市场（GitHub Actions + Trusted Publishing）
 
-本扩展可以发布到 [Visual Studio Marketplace](https://marketplace.visualstudio.com/)：
+仓库里已带 `.github/workflows/publish.yml`：推一个 `v*` 标签（或手动触发 workflow）→ GitHub Actions 跑测试、构建 VSIX → 用 OIDC Trusted Publishing 执行 `vsce publish --oidc`，不需要 PAT。
 
-1. 登录 [Azure DevOps](https://dev.azure.com) → 创建组织 → 打开 [Marketplace 管理页](https://marketplace.visualstudio.com/manage) 创建 publisher（名称需与 `package.json` 的 `publisher` 一致，当前为 `imqi1`；如果换成已有 ID，请同时改 `package.json` 和本 README）。
-2. 在 Azure DevOps 生成带 **Marketplace → Manage** 权限的 Personal Access Token（PAT）。
-3. 首次发布：
+首次配置（一次性）：
+
+1. 在 GitHub 创建仓库（例如 `imqi1/ui-style-preset`，public 或 private 均可），把本地仓库推送上去：
 
    ```bash
    cd A:\vscode-ui-style-preset
-   npx @vscode/vsce login imqi1        # 粘贴 PAT
-   npx @vscode/vsce publish --no-dependencies
+   git remote add origin https://github.com/imqi1/ui-style-preset.git
+   git push -u origin main
    ```
 
-4. 之后每次改动：先改 `package.json` 的 `version`（例如 0.1.1），再执行 `npx @vscode/vsce publish --no-dependencies`。
+2. 打开 [Marketplace 发布管理页](https://marketplace.visualstudio.com/manage) → **Create publisher**，ID 填 `imqi1`（与 `package.json` 的 `publisher` 一致）。
+3. 进入 publisher → **Trusted Publishing** → **Create**：
+   - 名称：`Release workflow`
+   - Repository owner：`imqi1`
+   - Repository name：`ui-style-preset`
+   - Workflow filename：`publish.yml`
+   - Environment：留空
+4. 发布：`git tag v0.1.0 && git push origin v0.1.0`，或到 GitHub Actions 页手动运行 **Publish to VS Code Marketplace**。
+   - 注意：私有仓库需在创建策略后 48 小时内触发一次，策略才会激活。
+5. 之后每次发版：改 `package.json` 的 `version` → 提交 → 推一个新标签，如 `v0.1.1`。
+
+也可以本地手动发布（需 PAT，作为兜底）：`npx @vscode/vsce login imqi1`（粘贴带 Marketplace→Manage 的 PAT）后 `npx @vscode/vsce publish --no-dependencies`；或者直接在发布管理页上传 `dist/*.vsix`。
 
 发布前注意：
 
 - 本扩展会修改 VS Code 安装目录的文件（CSS / JS / webview HTML / product.json checksums），这属于“patch VS Code 安装文件”类扩展；市场允许上架，但建议在 README 顶部明确写出风险与备份位置（见下方“卸载与还原”）。
 - 不要同时安装/启用 `subframe7536.custom-ui-style`，两者修改同一批文件；迁移方式见上文。
 - VS Code 更新后（安装目录 commit 变化）本扩展会自动按新安装目录重新抓基线并重打补丁。
-- 建议发布前在干净的 VS Code 安装上验证一次安装 → 应用 → 改设置 → 卸载 → 还原全流程。
 
 ## 卸载与还原
 
