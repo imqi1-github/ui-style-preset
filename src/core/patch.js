@@ -49,6 +49,117 @@ const SASH_ENABLE_ORIGINAL =
 	'I&&t[l]&&(c<this._contentSize||this.endSnappingEnabled)?u.state=2:u.state=0';
 const SASH_ENABLE_PATCHED =
 	'I&&t[l]&&(c<this._contentSize||this.endSnappingEnabled||(this.viewItems[l+1].snap&&!this.viewItems[l+1].visible))?u.state=2:u.state=0';
+// PaneCompositePart.shouldBeHidden: a `hideIfEmpty` view container only shows its
+// icon while it has visible views, so a collapsed (empty) auxiliary bar shows no
+// icons at all. For the auxiliary bar, keep those icons visible even when empty
+// so the collapsed rail still shows its view container icons.
+const SHOW_ICONS_ORIGINAL =
+	'if(i.hideIfEmpty){if(this.viewService.isViewContainerActive(n))return!1}';
+const SHOW_ICONS_PATCHED =
+	'if(i.hideIfEmpty){if(this.viewService.isViewContainerActive(n)||this.part==="workbench.parts.auxiliarybar")return!1}';
+// CompositeBar activity action click (GDe.run): the primary activity bar has a
+// special case that, when the sidebar is open and its active tab is clicked again,
+// hides the sidebar. Mirror that toggle behaviour for the auxiliary bar.
+const ICON_CLICK_TOGGLE_ORIGINAL =
+	'if(this.part==="workbench.parts.activitybar"){';
+const ICON_CLICK_TOGGLE_PATCHED =
+	'if(this.part==="workbench.parts.auxiliarybar"){let n=this.layoutService.isVisible("workbench.parts.auxiliarybar"),r=this.paneCompositePart.getActivePaneComposite();if(n&&r?.getId()===this.compositeBarActionItem.id){this.layoutService.setPartHidden(!0,"workbench.parts.auxiliarybar");return}}if(this.part==="workbench.parts.activitybar"){';
+
+// DOM 层注入脚本：通过 workbench.html 的 <script src="./external.js"> 加载到全局作用域，
+// 不修改 workbench 的 ES module 内部实现，因此不会触发 VS Code 1.151 对
+// workbench.desktop.main.js 的完整性校验（「Your Code installation appears to be corrupt」）。
+// 这里只能做到 DOM 层面可达的功能：
+//   1. 收起态显示三点拉杆（给 editor|aux 的 sash 加 maximum class）
+//   2. 按下 / 拖动三点拉杆 -> 松开时展开右侧栏（替代原生拖拽）
+//   3. 点击当前激活的 tab -> 收起右侧栏（镜像左侧栏的 toggle 行为）
+const EXTERNAL_JS_SOURCE = `// UI Style Preset - DOM 层注入 JS（不修改 workbench JS 本体，避免 1.151 损坏校验）
+(function () {
+	'use strict';
+
+	function getAuxSash() {
+		const sp = document.querySelector('.monaco-split-view2.horizontal');
+		if (!sp) return null;
+		const sashes = sp.querySelectorAll(':scope > .sash-container > .monaco-sash.vertical');
+		return sashes[sashes.length - 1] || null;
+	}
+
+	function isCollapsed() {
+		const wb = document.querySelector('.monaco-workbench');
+		return !!(wb && wb.classList.contains('noauxiliarybar'));
+	}
+
+	function expandAux() {
+		const aux = document.querySelector('.part.auxiliarybar');
+		if (!aux) return;
+		const firstIcon = aux.querySelector('.composite-bar .action-item .action-label');
+		if (firstIcon) firstIcon.click();
+	}
+
+	function setupToggle(aux) {
+		const cbar = aux.querySelector('.composite-bar');
+		if (!cbar || cbar.__toggleSetup) return;
+		cbar.__toggleSetup = true;
+		cbar.addEventListener('click', function (e) {
+			const item = e.target.closest('.action-item');
+			if (!item || !item.classList.contains('checked')) return;
+			const hideBtn = aux.querySelector('.codicon-auxiliarybar-close');
+			if (hideBtn) { e.stopPropagation(); hideBtn.click(); }
+		}, true);
+	}
+
+	// 点击 / 拖拽三点拉杆 -> 展开右侧栏。
+	// VS Code 的 sash 在侧栏收起时内部处于 disabled 状态，原生拖拽不响应，
+	// 所以这里自己监听 mousedown/mouseup：按下后再松开（无论是否拖动）就展开。
+	function setupGrip() {
+		const sash = getAuxSash();
+		if (!sash || sash.__gripSetup) return;
+		sash.__gripSetup = true;
+		let down = false;
+		sash.addEventListener('mousedown', function (e) {
+			if (e.button !== 0) return;
+			if (!isCollapsed()) return;
+			down = true;
+		}, true);
+		window.addEventListener('mouseup', function () {
+			if (!down) return;
+			down = false;
+			if (!isCollapsed()) return;
+			expandAux();
+		}, true);
+	}
+
+	function tick() {
+		const wb = document.querySelector('.monaco-workbench');
+		const aux = document.querySelector('.part.auxiliarybar');
+		if (aux) setupToggle(aux);
+		setupGrip();
+		const sash = getAuxSash();
+		if (wb && sash) {
+			const collapsed = wb.classList.contains('noauxiliarybar');
+			if (collapsed && !sash.classList.contains('maximum')) {
+				sash.classList.remove('disabled');
+				sash.classList.add('maximum');
+			}
+		}
+	}
+
+	setInterval(tick, 400);
+})();
+`;
+
+const HTML_SCRIPT_START = '<!-- UI Style Preset Script Start -->';
+const HTML_SCRIPT_END = '<!-- UI Style Preset Script End -->';
+const HTML_SCRIPT_BLOCK_RE = /<!-- UI Style Preset Script Start -->[\s\S]*?<!-- UI Style Preset Script End -->\r?\n?/g;
+// custom-ui-style 留下的注入块：迁移到本扩展时一并清理。
+const EXTERNAL_STYLE_BLOCK_RE = /<!-- External Style Start -->[\s\S]*?<!-- External Style End -->\r?\n?/g;
+const EXTERNAL_SCRIPT_BLOCK_RE = /<!-- External Script Start -->[\s\S]*?<!-- External Script End -->\r?\n?/g;
+
+// external.js 第一行注释里的标识，用于识别「这个文件是我们注入的」（避免重复备份自身内容）。
+const EXTERNAL_JS_MARKER = 'UI Style Preset - DOM';
+
+function isOwnExternalJs(content) {
+	return typeof content === 'string' && content.includes(EXTERNAL_JS_MARKER);
+}
 
 const BLOCK_RE = /\/\* UI Style Preset Start \*\/\r?\n[\s\S]*?\r?\n\/\* UI Style Preset End \*\/(?:\r?\n)?/g;
 const FONTS_BLOCK_RE = /\/\* UI Style Preset Fonts Start \*\/\r?\n[\s\S]*?\r?\n\/\* UI Style Preset Fonts End \*\/(?:\r?\n)?/g;
@@ -92,6 +203,25 @@ function stripFontsBlock(content) {
 
 function stripCaretBlocks(content) {
 	return String(content).replace(CARET_BLOCK_RE, '');
+}
+
+function stripHtmlInjection(content) {
+	let out = String(content);
+	out = out.replace(HTML_SCRIPT_BLOCK_RE, '');
+	out = out.replace(EXTERNAL_STYLE_BLOCK_RE, '');
+	out = out.replace(EXTERNAL_SCRIPT_BLOCK_RE, '');
+	return out;
+}
+
+function composeWorkbenchHtml(baseline, options) {
+	let out = stripHtmlInjection(baseline);
+	if (options.injectScript) {
+		out = out.replace(
+			/<\/html>/,
+			`${HTML_SCRIPT_START}\n\t\t<script src="./external.js"></script>\n\t\t${HTML_SCRIPT_END}\n</html>`,
+		);
+	}
+	return out;
 }
 
 function readPresetCss(presetDir, preset) {
@@ -234,12 +364,16 @@ function patchRendererScript(content, options) {
 			.replaceAll(DEFAULT_SANS_FONTS.mac, sans)
 			.replaceAll(DEFAULT_SANS_FONTS.linux, sans);
 	}
-	// Normalize any earlier aux-snap / sash-enable patches first (reversible).
+	// Normalize any earlier aux-snap / sash-enable / icon patches first (reversible).
 	out = out.replaceAll(AUX_SNAP_PATCHED, AUX_SNAP_ORIGINAL);
 	out = out.replaceAll(SASH_ENABLE_PATCHED, SASH_ENABLE_ORIGINAL);
+	out = out.replaceAll(SHOW_ICONS_PATCHED, SHOW_ICONS_ORIGINAL);
+	out = out.replaceAll(ICON_CLICK_TOGGLE_PATCHED, ICON_CLICK_TOGGLE_ORIGINAL);
 	if (options.auxSnap) {
 		out = out.replaceAll(AUX_SNAP_ORIGINAL, AUX_SNAP_PATCHED);
 		out = out.replaceAll(SASH_ENABLE_ORIGINAL, SASH_ENABLE_PATCHED);
+		out = out.replaceAll(SHOW_ICONS_ORIGINAL, SHOW_ICONS_PATCHED);
+		out = out.replaceAll(ICON_CLICK_TOGGLE_ORIGINAL, ICON_CLICK_TOGGLE_PATCHED);
 	}
 	return out;
 }
@@ -248,6 +382,7 @@ function resolvePaths(appRoot) {
 	const outDir = path.join(appRoot, 'out');
 	const workbenchDir = path.join(outDir, 'vs', 'workbench');
 	const sessionsDir = path.join(outDir, 'vs', 'sessions');
+	const codeWorkbenchDir = path.join(outDir, 'vs', 'code', 'electron-browser', 'workbench');
 	const workbenchDesktopCss = path.join(workbenchDir, 'workbench.desktop.main.css');
 	const workbenchWebCss = path.join(workbenchDir, 'workbench.web.main.css');
 	return {
@@ -258,6 +393,8 @@ function resolvePaths(appRoot) {
 		sessionsCss: path.join(sessionsDir, 'sessions.desktop.main.css'),
 		sessionsJs: path.join(sessionsDir, 'sessions.desktop.main.js'),
 		webviewHtml: path.join(workbenchDir, 'contrib', 'webview', 'browser', 'pre', 'index.html'),
+		workbenchHtml: path.join(codeWorkbenchDir, 'workbench.html'),
+		externalJs: path.join(codeWorkbenchDir, 'external.js'),
 		productJson: path.join(appRoot, 'product.json'),
 	};
 }
@@ -317,6 +454,9 @@ function findPristine(file, kind) {
 	if (kind === 'workbenchCss' || kind === 'sessionsCss') {
 		return stripBlock(stripCaretBlocks(current));
 	}
+	if (kind === 'workbenchHtml') {
+		return stripHtmlInjection(current);
+	}
 	return current;
 }
 
@@ -358,6 +498,9 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		sessionsCss: { file: paths.sessionsCss, kind: 'sessionsCss', backup: 'sessionsCss.orig' },
 		sessionsJs: { file: paths.sessionsJs, kind: 'sessionsJs', backup: 'sessionsJs.orig' },
 		webviewHtml: { file: paths.webviewHtml, kind: 'webviewHtml', backup: 'webviewHtml.orig' },
+		workbenchHtml: { file: paths.workbenchHtml, kind: 'workbenchHtml', backup: 'workbenchHtml.orig' },
+		// external.js 是本扩展新增的文件（原始安装中不存在），用 optional 标记。
+		externalJs: { file: paths.externalJs, kind: 'externalJs', backup: 'externalJs.orig', optional: true },
 	};
 
 	function backupPath(target) {
@@ -394,11 +537,20 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 
 	function buildContents(options) {
 		const result = {};
+		const injectScript = options.injectScript === true;
+		// 仅当 workbench.html 存在（桌面版）时才注入 DOM 脚本。
+		const canInjectHtml =
+			fs.existsSync(targets.workbenchHtml.file) || fs.existsSync(backupPath(targets.workbenchHtml));
 		for (const target of Object.values(targets)) {
+			const key = target.kind;
+			if (key === 'externalJs') {
+				// 我们新增的文件：预设激活且是桌面版时才写，否则不产出（由 apply 负责删除）。
+				if (injectScript && canInjectHtml) result[key] = EXTERNAL_JS_SOURCE;
+				continue;
+			}
 			if (!fs.existsSync(target.file) && !fs.existsSync(backupPath(target))) continue;
 			const baseline = readBackup(target);
 			if (baseline === null) continue;
-			const key = target.kind;
 			if (key === 'workbenchCss') {
 				result[key] = composeWorkbenchCss(baseline, {
 					mono: options.font.monospace,
@@ -412,11 +564,10 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 					presetCss: '',
 				});
 			} else if (key === 'workbenchJs' || key === 'sessionsJs') {
-				result[key] = patchRendererScript(baseline, {
-					mono: options.font.monospace,
-					sans: options.font.sansSerif,
-					auxSnap: options.auxSnap,
-				});
+				// VS Code 1.151 对 workbench/sessions 的 JS 有新的完整性校验，任何改动都会触发
+				// 「Your Code installation appears to be corrupt」。因此这里不再改 JS（保留原始内容），
+				// 样式只通过 CSS 实现。
+				result[key] = baseline;
 			} else if (key === 'webviewHtml') {
 				result[key] = patchWebviewHtml(baseline, {
 					mono: options.font.monospace,
@@ -425,6 +576,8 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 					webviewEnable: options.webview.enable,
 					webviewRemoveCSP: options.webview.removeCSP,
 				});
+			} else if (key === 'workbenchHtml') {
+				result[key] = composeWorkbenchHtml(baseline, { injectScript: injectScript && canInjectHtml });
 			}
 		}
 		return result;
@@ -432,9 +585,10 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 
 	function apply(config = {}) {
 		const preset = normalizePreset(config.sidebarStyle);
+		const active = preset !== EMPTY_PRESET;
 		const options = {
 			presetCss: readPresetCss(presetDir, preset),
-			auxSnap: preset !== EMPTY_PRESET,
+			injectScript: active,
 			font: {
 				monospace: (config.font && config.font.monospace) || '',
 				sansSerif: (config.font && config.font.sansSerif) || '',
@@ -448,7 +602,11 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 
 		// Make sure every existing target has a pristine baseline recorded before writing.
 		for (const target of Object.values(targets)) {
-			if (fs.existsSync(target.file)) ensureBackup(target);
+			if (!fs.existsSync(target.file)) continue;
+			// external.js 是我们新增的文件：若当前内容已是我们注入的，就不要再把它当
+			// 「原始内容」备份，否则 rollback 会错误地还原出一个本不存在的文件。
+			if (target.optional && isOwnExternalJs(readFileIfExists(target.file))) continue;
+			ensureBackup(target);
 		}
 
 		const contents = buildContents(options);
@@ -459,6 +617,13 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 			if (before === content) continue;
 			writeFileAtomic(target.file, content);
 			changedFiles.push(key);
+		}
+
+		// 未激活预设时删除我们新增的 external.js（如果存在）。
+		const extJs = targets.externalJs;
+		if (!(extJs.kind in contents) && fs.existsSync(extJs.file)) {
+			fs.rmSync(extJs.file);
+			changedFiles.push(extJs.kind);
 		}
 
 		// Refresh product.json checksums for every patched target whose file exists.
@@ -484,6 +649,20 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		const changedFiles = [];
 		for (const [key, target] of Object.entries(targets)) {
 			const dest = backupPath(target);
+			if (target.optional) {
+				// 我们新增的文件：有备份则还原，无备份（原始安装不存在）则删除。
+				if (fs.existsSync(dest)) {
+					const content = fs.readFileSync(dest, 'utf8');
+					if (readFileIfExists(target.file) !== content) {
+						writeFileAtomic(target.file, content);
+						changedFiles.push(key);
+					}
+				} else if (fs.existsSync(target.file)) {
+					fs.rmSync(target.file);
+					changedFiles.push(key);
+				}
+				continue;
+			}
 			if (!fs.existsSync(dest)) continue;
 			const content = fs.readFileSync(dest, 'utf8');
 			const before = readFileIfExists(target.file);
@@ -529,6 +708,14 @@ module.exports = {
 	AUX_SNAP_PATCHED,
 	SASH_ENABLE_ORIGINAL,
 	SASH_ENABLE_PATCHED,
+	SHOW_ICONS_ORIGINAL,
+	SHOW_ICONS_PATCHED,
+	ICON_CLICK_TOGGLE_ORIGINAL,
+	ICON_CLICK_TOGGLE_PATCHED,
+	EXTERNAL_JS_SOURCE,
+	HTML_SCRIPT_START,
+	HTML_SCRIPT_END,
+	EXTERNAL_JS_MARKER,
 	sha256Checksum,
 	escapeQuote,
 	normalizePreset,
@@ -536,6 +723,9 @@ module.exports = {
 	stripBlock,
 	stripFontsBlock,
 	stripCaretBlocks,
+	stripHtmlInjection,
+	isOwnExternalJs,
+	composeWorkbenchHtml,
 	readPresetCss,
 	generateFontCSS,
 	composeWorkbenchCss,

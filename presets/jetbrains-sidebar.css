@@ -1,4 +1,17 @@
 /* Sidebar preset: JetBrains-like vertical style */
+/* ===== 右侧边栏（auxiliary bar）尺寸变量：改这里即可全局生效 ===== */
+.monaco-workbench {
+  --ui-aux-rail-width: 40px;    /* 图标轨宽度（打开状态 / 窄轨卡片宽度） */
+  --ui-aux-label-height: 35px;  /* 顶部标题标签高度 */
+  --ui-aux-rail-gap: 4px;       /* 窄轨与编辑器之间的缝隙（三点拉杆预留空间） */
+  --ui-aux-rail-margin: 4px;    /* 窄轨右侧 / 底部留白 */
+  --ui-aux-rail-title: calc(var(--ui-aux-rail-width) - 2px);   /* 窄轨内标题宽（减 2px 边框） */
+  --ui-aux-rail-total: calc(var(--ui-aux-rail-width) + var(--ui-aux-rail-gap) + var(--ui-aux-rail-margin));
+  --ui-aux-compact-width: 36px; /* 紧凑模式窄轨卡片宽度 */
+  --ui-aux-compact-title: calc(var(--ui-aux-compact-width) - 2px);
+  --ui-aux-sash-left: calc(var(--ui-aux-rail-total) + 2px); /* 三点拉杆 left 偏移（自动 = 总宽 + 2px 补偿） */
+  --ui-aux-sash-left-compact: 42px; /* 三点拉杆 left 偏移（紧凑） */
+}
 
 .monaco-workbench .part.activitybar {
   --activity-bar-width: 32px !important;
@@ -20,18 +33,18 @@
   flex: 1 1 0 !important;
   min-width: 0 !important;
   width: auto !important;
-  height: calc(100% - 35px) !important;
-  margin-top: 35px !important;
+  height: calc(100% - var(--ui-aux-label-height)) !important;
+  margin-top: var(--ui-aux-label-height) !important;
   box-sizing: border-box !important;
   overflow: hidden !important;
 }
 
 .monaco-workbench .part.auxiliarybar > .title {
   order: 1 !important;
-  flex: 0 0 40px !important;
-  width: 40px !important;
-  min-width: 40px !important;
-  max-width: 40px !important;
+  flex: 0 0 var(--ui-aux-rail-width) !important;
+  width: var(--ui-aux-rail-width) !important;
+  min-width: var(--ui-aux-rail-width) !important;
+  max-width: var(--ui-aux-rail-width) !important;
   height: 100% !important;
   padding: 3px 0 0 0 !important;
   margin: 0 !important;
@@ -52,8 +65,8 @@
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
-  right: 40px !important;
-  height: 35px !important;
+  right: var(--ui-aux-rail-width) !important;
+  height: var(--ui-aux-label-height) !important;
   max-width: none !important;
   width: auto !important;
   flex: 1 1 auto !important;
@@ -66,7 +79,7 @@
 }
 
 .monaco-workbench .part.auxiliarybar > .title > .title-label h2 {
-  line-height: 35px !important;
+  line-height: var(--ui-aux-label-height) !important;
   margin: 0 !important;
 }
 
@@ -74,8 +87,8 @@
   display: flex !important;
   position: absolute !important;
   top: 0 !important;
-  right: 40px !important;
-  height: 35px !important;
+  right: var(--ui-aux-rail-width) !important;
+  height: var(--ui-aux-label-height) !important;
   align-items: center !important;
   justify-content: flex-end !important;
   width: 180px !important;
@@ -176,6 +189,19 @@
 
 .monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item .active-item-indicator {
   display: none !important;
+}
+
+/* 去掉右侧栏图标聚焦时的蓝色描边/下边框与文字变色（与左侧栏一致；不动背景，避免按压时图标消失） */
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item .action-label:focus,
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item .action-label:focus-visible {
+  outline: none !important;
+  border-bottom: none !important;
+}
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item:focus .action-label {
+  color: var(--vscode-activityBar-inactiveForeground) !important;
+}
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.checked:focus .action-label {
+  color: var(--vscode-activityBar-foreground) !important;
 }
 
 .monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.checked::after {
@@ -324,25 +350,25 @@
 
 .monaco-workbench.floating-panels.noauxiliarybar .split-view-container > .split-view-view:has(> .part.auxiliarybar) {
   display: block !important;
-  left: calc(100% - 44px) !important;
-  width: 44px !important;
+  left: calc(100% - var(--ui-aux-rail-total)) !important;
+  width: var(--ui-aux-rail-total) !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
   width: auto !important;
-  right: 44px !important;
+  right: var(--ui-aux-rail-total) !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.auxiliarybar {
   display: flex !important;
   visibility: visible !important;
-  width: 40px !important;
-  margin: 0 4px 4px 0 !important;
+  width: var(--ui-aux-rail-width) !important;
+  margin: 0 var(--ui-aux-rail-margin) var(--ui-aux-rail-margin) var(--ui-aux-rail-gap) !important;
   border: 1px solid var(--modern-ui-floating-card-border-color, var(--vscode-surface-border, #e5e5e5)) !important;
   border-radius: var(--vscode-cornerRadius-large, 8px) !important;
   overflow: hidden !important;
   background: var(--vscode-activityBar-background) !important;
-  height: calc(100% - 4px) !important;
+  height: calc(100% - var(--ui-aux-rail-margin)) !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.auxiliarybar > .content {
@@ -352,16 +378,16 @@
 .monaco-workbench.floating-panels.noauxiliarybar .part.auxiliarybar > .title {
   box-shadow: none !important;
   border: none !important;
-  width: 38px !important;
-  flex: 0 0 38px !important;
-  min-width: 38px !important;
-  max-width: 38px !important;
+  width: var(--ui-aux-rail-title) !important;
+  flex: 0 0 var(--ui-aux-rail-title) !important;
+  min-width: var(--ui-aux-rail-title) !important;
+  max-width: var(--ui-aux-rail-title) !important;
   padding: 3px 0 0 0 !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
   width: auto !important;
-  margin-right: 44px !important;
+  margin-right: var(--ui-aux-rail-total) !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.panel {
@@ -387,16 +413,16 @@
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .split-view-container > .split-view-view:has(> .part.auxiliarybar) {
-  left: calc(100% - 36px) !important;
-  width: 36px !important;
+  left: calc(100% - var(--ui-aux-compact-width)) !important;
+  width: var(--ui-aux-compact-width) !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
-  right: 36px !important;
+  right: var(--ui-aux-compact-width) !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .part.auxiliarybar {
-  width: 36px !important;
+  width: var(--ui-aux-compact-width) !important;
   margin: 0 !important;
   border: 1px solid var(--vscode-surface-border, #e5e5e5) !important;
   border-radius: 0 !important;
@@ -404,15 +430,15 @@
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .part.auxiliarybar > .title {
-  width: 34px !important;
-  flex: 0 0 34px !important;
-  min-width: 34px !important;
-  max-width: 34px !important;
+  width: var(--ui-aux-compact-title) !important;
+  flex: 0 0 var(--ui-aux-compact-title) !important;
+  min-width: var(--ui-aux-compact-title) !important;
+  max-width: var(--ui-aux-compact-title) !important;
   padding: 1px 0 0 0 !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
-  margin-right: 36px !important;
+  margin-right: var(--ui-aux-compact-width) !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .part.panel {
@@ -420,15 +446,15 @@
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title {
-  width: 34px !important;
-  flex: 0 0 34px !important;
-  min-width: 34px !important;
-  max-width: 34px !important;
+  width: var(--ui-aux-compact-title) !important;
+  flex: 0 0 var(--ui-aux-compact-title) !important;
+  min-width: var(--ui-aux-compact-title) !important;
+  max-width: var(--ui-aux-compact-title) !important;
   padding-top: 1px !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title > .title-label {
-  right: 34px !important;
+  right: var(--ui-aux-compact-title) !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.checked::after {
@@ -604,14 +630,14 @@
 
 /* 右侧边栏收起为窄轨时：把右侧分隔用的 sash 放到窄轨左边并显示三点拖动拉杆（JS 已把辅助栏 snap 置为 true，使其进入 maximum 状态） */
 .monaco-workbench.floating-panels.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum {
-  left: calc(100% - 46px) !important;
+  left: calc(100% - var(--ui-aux-sash-left)) !important;
   pointer-events: auto !important;
   cursor: w-resize !important;
   z-index: 300 !important;
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum {
-  left: calc(100% - 38px) !important;
+  left: calc(100% - var(--ui-aux-sash-left-compact)) !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum::after {

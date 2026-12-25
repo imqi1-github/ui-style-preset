@@ -189,6 +189,24 @@ test('SplitView sash enablement patch lets hidden snap view sash reach maximum s
 	assert.equal(off, src);
 });
 
+test('show icons patch keeps auxiliarybar hideIfEmpty icons visible and is reversible', () => {
+	const src = 'shouldBeHidden(e,t){if(i)if(i.hideIfEmpty){if(this.viewService.isViewContainerActive(n))return!1}else return!1;return!0}';
+	const on = patch.patchRendererScript(src, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('this.viewService.isViewContainerActive(n)||this.part==="workbench.parts.auxiliarybar"'));
+	assert.ok(!on.includes('this.viewService.isViewContainerActive(n))return!1}'));
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, src);
+});
+
+test('icon click toggle patch adds auxiliarybar toggle and is reversible', () => {
+	const src = 'run(){if(this.part==="workbench.parts.activitybar"){return}return}';
+	const on = patch.patchRendererScript(src, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('this.part==="workbench.parts.auxiliarybar"){let n=this.layoutService.isVisible("workbench.parts.auxiliarybar")'));
+	assert.ok(on.includes('setPartHidden(!0,"workbench.parts.auxiliarybar")'));
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, src);
+});
+
 test('engine apply, idempotency, native switch and rollback', () => {
 	const fixture = pristineFixture();
 	const engine = patch.createEngine({
@@ -213,7 +231,7 @@ test('engine apply, idempotency, native switch and rollback', () => {
 	assert.ok(css.includes('--modern-ui-activitybar-lane: 4px !important;'));
 	assert.ok(!css.includes('old{}'));
 	const js = fs.readFileSync(fixture.paths.workbenchJs, 'utf8');
-	assert.ok(js.includes('\\\'PingFang SC\\\''));
+	assert.equal(js, fixture.pristine.workbenchJs);
 
 	// product.json checksum refreshed to match the patched css
 	const product = JSON.parse(fs.readFileSync(fixture.paths.productJson, 'utf8'));
@@ -289,4 +307,97 @@ test('backups are isolated per appRoot so VS Code updates do not reuse old basel
 	const contentB = fs.readFileSync(cssB, 'utf8');
 	assert.ok(contentB.startsWith('V2{}\n'));
 	assert.ok(!contentB.includes('V1{}'));
+});
+
+test('composeWorkbenchHtml injects our script block and strips legacy external blocks', () => {
+	const pristine = '<!DOCTYPE html>\n<html><head></head><body></body>\n<script src="./workbench.js" type="module"></script>\n</html>\n';
+	const legacy = pristine.replace(
+		'</html>',
+		'<!-- External Style Start -->\n<link rel="stylesheet" href="./external.css"></link>\n<!-- External Style End -->\n<!-- External Script Start -->\n<script src="./external.js"></script>\n<!-- External Script End -->\n</html>',
+	);
+
+	const out = patch.composeWorkbenchHtml(legacy, { injectScript: true });
+	assert.ok(out.includes('<script src="./external.js"></script>'));
+	assert.ok(out.includes('<!-- UI Style Preset Script Start -->'));
+	assert.ok(out.includes('<!-- UI Style Preset Script End -->'));
+	assert.ok(!out.includes('<!-- External Style Start -->'));
+	assert.ok(!out.includes('<!-- External Script Start -->'));
+	assert.ok(out.includes('<script src="./workbench.js" type="module"></script>'));
+
+	// idempotent
+	assert.equal(patch.composeWorkbenchHtml(out, { injectScript: true }), out);
+
+	// injectScript=false -> pristine
+	assert.equal(patch.composeWorkbenchHtml(out, { injectScript: false }), pristine);
+});
+
+test('isOwnExternalJs recognises only our injected script', () => {
+	assert.ok(patch.isOwnExternalJs(patch.EXTERNAL_JS_SOURCE));
+	assert.ok(patch.isOwnExternalJs('// UI Style Preset - DOM blah'));
+	assert.ok(!patch.isOwnExternalJs('// some custom-ui-style code'));
+	assert.ok(!patch.isOwnExternalJs(null));
+	assert.ok(!patch.isOwnExternalJs(''));
+});
+
+test('engine applies and rolls back workbench.html + external.js DOM injection', () => {
+	const root = makeTempDir();
+	const appRoot = path.join(root, 'app');
+	const stateDir = path.join(root, 'state');
+	const presetDir = path.join(__dirname, '..', 'presets');
+	const wbDir = path.join(appRoot, 'out', 'vs', 'code', 'electron-browser', 'workbench');
+	const workbenchHtml = path.join(wbDir, 'workbench.html');
+	const externalJs = path.join(wbDir, 'external.js');
+	const workbenchCss = path.join(appRoot, 'out', 'vs', 'workbench', 'workbench.desktop.main.css');
+	const productJson = path.join(appRoot, 'product.json');
+
+	const pristineHtml = '<!DOCTYPE html>\n<html><head></head><body></body>\n<script src="./workbench.js" type="module"></script>\n</html>\n';
+	// 模拟 custom-ui-style 留下的外部脚本块 + 原始备份
+	writeFile(workbenchHtml, pristineHtml.replace(
+		'</html>',
+		'<!-- External Script Start -->\n<script src="./external.js"></script>\n<!-- External Script End -->\n</html>',
+	));
+	writeFile(siblingBackup(workbenchHtml), pristineHtml);
+	writeFile(workbenchCss, 'BODY{}\n');
+	writeFile(productJson, JSON.stringify({
+		version: '1.0.0',
+		checksums: {
+			'vs/code/electron-browser/workbench/workbench.html': crypto.createHash('sha256').update(pristineHtml).digest('base64').replace(/=+$/, ''),
+		},
+	}, null, '\t'));
+
+	const engine = patch.createEngine({ appRoot, stateDir, presetDir });
+
+	// apply jetbrains -> write external.js + inject script tag
+	const applied = engine.apply({ sidebarStyle: 'jetbrains' });
+	assert.ok(applied.changedFiles.includes('workbenchHtml'));
+	assert.ok(applied.changedFiles.includes('externalJs'));
+
+	const html = fs.readFileSync(workbenchHtml, 'utf8');
+	assert.ok(html.includes('<script src="./external.js"></script>'));
+	assert.ok(html.includes('<!-- UI Style Preset Script Start -->'));
+	assert.ok(!html.includes('<!-- External Script Start -->'));
+	assert.equal(fs.readFileSync(externalJs, 'utf8'), patch.EXTERNAL_JS_SOURCE);
+
+	// checksum 同步到新 html
+	const product = JSON.parse(fs.readFileSync(productJson, 'utf8'));
+	assert.equal(
+		product.checksums['vs/code/electron-browser/workbench/workbench.html'],
+		crypto.createHash('sha256').update(html).digest('base64').replace(/=+$/, ''),
+	);
+
+	// 再应用一次（幂等），不应把自己注入的内容备份成「原始」
+	const again = engine.apply({ sidebarStyle: 'jetbrains' });
+	assert.equal(again.changed, false);
+
+	// 切到原生 -> 删除 external.js、html 还原为 pristine
+	const native = engine.apply({ sidebarStyle: 'vscode' });
+	assert.ok(native.changedFiles.includes('externalJs'));
+	assert.ok(!fs.existsSync(externalJs));
+	assert.equal(fs.readFileSync(workbenchHtml, 'utf8'), pristineHtml);
+
+	// 重新应用后再 rollback -> external.js 不残留，html 回到 pristine
+	engine.apply({ sidebarStyle: 'jetbrains' });
+	engine.rollback();
+	assert.ok(!fs.existsSync(externalJs));
+	assert.equal(fs.readFileSync(workbenchHtml, 'utf8'), pristineHtml);
 });

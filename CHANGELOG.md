@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3
+
+- 不再修改 workbench 的 JS（避免 VS Code 1.151 「Your Code installation appears to be corrupt」警告），改通过 `workbench.html` 注入 DOM 层脚本实现交互：
+  - 点击右侧栏当前激活的 tab 可收起右侧栏（镜像左侧栏的 toggle 行为）。
+  - 右侧栏收起后显示三点拉杆；点击或拖动三点拉杆可展开右侧栏。
+- 去掉右侧栏图标聚焦 / 按压时的蓝色描边、下边框与文字变色（与左侧栏一致）。
+- 把右侧栏尺寸抽成 CSS 变量（`--ui-aux-*`），改一处即可全局生效。
+- 新增 `npm run dev`：一键构建并启动应用本扩展的隔离调试实例。
+
 ## 0.1.2
 
 - 修改设置后的提示框改为两个按钮：「确定」（不做任何事）和「重启」（执行 Reload Window 重载窗口）。
