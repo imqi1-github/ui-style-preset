@@ -29,7 +29,7 @@
 
 在命令面板中还有两个命令：
 
-- `UI Style Preset: 应用当前预设`（`uiStylePreset.apply`）：应用后弹提示，需要完全退出并重启 VS Code 才生效
+- `UI Style Preset: 应用当前预设`（`uiStylePreset.apply`）：应用后弹提示，弹出提示框可选「确定」（稍后自行重启）或「重启」（立即重载窗口）
 - `UI Style Preset: 移除预设（还原为未注入状态）并重新加载窗口`（`uiStylePreset.rollback`）
 
 ## 预设存放位置

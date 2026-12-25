@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- 修改设置后的提示框改为两个按钮：「确定」（不做任何事）和「重启」（执行 Reload Window 重载窗口）。
+
 ## 0.1.1
 
 - 右侧边栏收起为窄轨时显示可拖动的三点拉杆：打补丁让辅助栏在隐藏时 snap 为 true、并让外层 SplitView 的边界 sash 在隐藏 snap 视图旁可进入 maximum 状态（之前 pure CSS 做不到的部分）。
