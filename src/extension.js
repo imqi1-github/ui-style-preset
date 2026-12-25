@@ -47,19 +47,12 @@ function activate(context) {
 				removeCSP: cfg.get('webview.removeCSP', true),
 			},
 			watch: cfg.get('watch', true),
-			reloadWithoutPrompting: cfg.get('reloadWithoutPrompting', false),
 		};
 	}
 
-	async function promptReload(message, silent) {
-		if (silent) {
-			await vscode.commands.executeCommand('workbench.action.reloadWindow');
-			return;
-		}
-		const choice = await vscode.window.showInformationMessage(message, '重新加载窗口', '稍后');
-		if (choice === '重新加载窗口') {
-			await vscode.commands.executeCommand('workbench.action.reloadWindow');
-		}
+	const RESTART_MSG = 'UI Style Preset：设置已更新，请完全退出并重启 VS Code 后生效';
+	function notifyRestart(message) {
+		void vscode.window.showInformationMessage(message, '知道了');
 	}
 
 	function applyPreset(cfg) {
@@ -88,7 +81,7 @@ function activate(context) {
 				vscode.window.showInformationMessage(`当前预设 "${cfg.sidebarStyle}" 已应用，无需重新加载`);
 				return;
 			}
-			await promptReload('UI 风格预设已应用，重新加载窗口后生效', cfg.reloadWithoutPrompting);
+			notifyRestart('UI 风格预设已应用，请完全退出并重启 VS Code 后生效');
 		}),
 		vscode.commands.registerCommand('uiStylePreset.rollback', async () => {
 			await context.globalState.update(PAUSED_KEY, true);
@@ -104,7 +97,7 @@ function activate(context) {
 				vscode.window.showErrorMessage(`UI Style Preset 还原失败：${error.message}`);
 				return;
 			}
-			await promptReload('已移除 UI 风格预设，重新加载窗口还原', getConfig().reloadWithoutPrompting);
+			notifyRestart('已移除 UI 风格预设，请完全退出并重启 VS Code 后生效');
 		}),
 	);
 
@@ -117,8 +110,10 @@ function activate(context) {
 		}
 		await context.globalState.update(PAUSED_KEY, false);
 		const result = applyPreset(cfg);
-		if (result.error || !result.changed) return;
-		await promptReload('UI 风格预设已更新，重新加载窗口后生效', cfg.reloadWithoutPrompting);
+		if (result.error) return;
+		// 修改设置后统一提示需要重启 VS Code 才会生效（不自动重载，避免打断当前工作）。
+		log(`设置已变更，已写入预设文件（changed=${result.changed}）；需要完全退出并重启 VS Code 后生效`);
+		notifyRestart(RESTART_MSG);
 	}, 600);
 	context.subscriptions.push(onConfigChange, vscode.workspace.onDidChangeConfiguration(onConfigChange));
 
@@ -128,7 +123,7 @@ function activate(context) {
 	}
 	const started = applyPreset(getConfig());
 	if (started.error || !started.changed) return;
-	void promptReload('检测到 UI 风格预设需要应用，重新加载窗口后生效', getConfig().reloadWithoutPrompting);
+	notifyRestart('UI Style Preset 已应用预设，请完全退出并重启 VS Code 后生效');
 }
 
 function deactivate() {}

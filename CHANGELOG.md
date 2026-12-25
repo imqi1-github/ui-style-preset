@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- 右侧边栏收起为窄轨时显示可拖动的三点拉杆：打补丁让辅助栏在隐藏时 snap 为 true、并让外层 SplitView 的边界 sash 在隐藏 snap 视图旁可进入 maximum 状态（之前 pure CSS 做不到的部分）。
+- 修改 uiStylePreset.* 设置后不再自动重启，改为弹提示建议重启 VS Code 生效。
+
 ## 0.1.0
 
 - 初始版本：仿 `custom-ui-style` 的本地 UI 风格预设扩展。

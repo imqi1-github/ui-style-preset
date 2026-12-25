@@ -33,6 +33,22 @@ const NOTEBOOK_MONO_FONT =
 const WEBVIEW_DEFAULT_MONO_SELECTORS = ['.font-mono', 'code', 'pre', '.mono', '.monospace', 'kbd'];
 const WEBVIEW_DEFAULT_SANS_SELECTORS = ['.font-sans', '.github-markdown-body'];
 const WEBVIEW_ENTRY = 'blockquote {';
+// Auxiliary (right) sidebar snap getter in VS Code's PaneCompositePart.
+// When the secondary side bar is hidden it returns false, which disables the
+// editor|aux sash; forcing it true lets the sash go to its 'maximum' state so
+// the drag grip (three dots) is shown and dragging can bring the bar back.
+const AUX_SNAP_ORIGINAL =
+	'get snap(){return this.layoutService.isVisible(this.partId)||!!this.paneCompositeBar.value?.getVisiblePaneCompositeIds().length}';
+const AUX_SNAP_PATCHED =
+	'get snap(){return this.partId==="workbench.parts.auxiliarybar"||this.layoutService.isVisible(this.partId)||!!this.paneCompositeBar.value?.getVisiblePaneCompositeIds().length}';
+const AUX_SNAP_ENABLE = 'workbench.parts.auxiliarybar"||';
+// SplitView.updateSashEnablement: when the view right after a sash is a hidden
+// snap view (collapsed auxiliary bar), let the sash enter 'maximum' state so
+// the drag grip is shown and the bar can be dragged back out.
+const SASH_ENABLE_ORIGINAL =
+	'I&&t[l]&&(c<this._contentSize||this.endSnappingEnabled)?u.state=2:u.state=0';
+const SASH_ENABLE_PATCHED =
+	'I&&t[l]&&(c<this._contentSize||this.endSnappingEnabled||(this.viewItems[l+1].snap&&!this.viewItems[l+1].visible))?u.state=2:u.state=0';
 
 const BLOCK_RE = /\/\* UI Style Preset Start \*\/\r?\n[\s\S]*?\r?\n\/\* UI Style Preset End \*\/(?:\r?\n)?/g;
 const FONTS_BLOCK_RE = /\/\* UI Style Preset Fonts Start \*\/\r?\n[\s\S]*?\r?\n\/\* UI Style Preset Fonts End \*\/(?:\r?\n)?/g;
@@ -218,6 +234,13 @@ function patchRendererScript(content, options) {
 			.replaceAll(DEFAULT_SANS_FONTS.mac, sans)
 			.replaceAll(DEFAULT_SANS_FONTS.linux, sans);
 	}
+	// Normalize any earlier aux-snap / sash-enable patches first (reversible).
+	out = out.replaceAll(AUX_SNAP_PATCHED, AUX_SNAP_ORIGINAL);
+	out = out.replaceAll(SASH_ENABLE_PATCHED, SASH_ENABLE_ORIGINAL);
+	if (options.auxSnap) {
+		out = out.replaceAll(AUX_SNAP_ORIGINAL, AUX_SNAP_PATCHED);
+		out = out.replaceAll(SASH_ENABLE_ORIGINAL, SASH_ENABLE_PATCHED);
+	}
 	return out;
 }
 
@@ -392,6 +415,7 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 				result[key] = patchRendererScript(baseline, {
 					mono: options.font.monospace,
 					sans: options.font.sansSerif,
+					auxSnap: options.auxSnap,
 				});
 			} else if (key === 'webviewHtml') {
 				result[key] = patchWebviewHtml(baseline, {
@@ -410,6 +434,7 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		const preset = normalizePreset(config.sidebarStyle);
 		const options = {
 			presetCss: readPresetCss(presetDir, preset),
+			auxSnap: preset !== EMPTY_PRESET,
 			font: {
 				monospace: (config.font && config.font.monospace) || '',
 				sansSerif: (config.font && config.font.sansSerif) || '',
@@ -500,6 +525,10 @@ module.exports = {
 	DEFAULT_MONO_FONTS,
 	DEFAULT_SANS_FONTS,
 	NOTEBOOK_MONO_FONT,
+	AUX_SNAP_ORIGINAL,
+	AUX_SNAP_PATCHED,
+	SASH_ENABLE_ORIGINAL,
+	SASH_ENABLE_PATCHED,
 	sha256Checksum,
 	escapeQuote,
 	normalizePreset,

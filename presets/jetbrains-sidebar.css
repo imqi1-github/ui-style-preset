@@ -601,3 +601,21 @@
 .monaco-workbench.floating-panels:not(.modern-ui-compact) .part.activitybar {
   --modern-ui-activitybar-lane: 4px !important;
 }
+
+/* 右侧边栏收起为窄轨时：把右侧分隔用的 sash 放到窄轨左边并显示三点拖动拉杆（JS 已把辅助栏 snap 置为 true，使其进入 maximum 状态） */
+.monaco-workbench.floating-panels.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum {
+  left: calc(100% - 46px) !important;
+  pointer-events: auto !important;
+  cursor: w-resize !important;
+  z-index: 300 !important;
+}
+
+.monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum {
+  left: calc(100% - 38px) !important;
+}
+
+.monaco-workbench.floating-panels.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum::after {
+  content: "" !important;
+  display: block !important;
+  opacity: var(--sash-grip-opacity, 1) !important;
+}

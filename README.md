@@ -16,7 +16,6 @@
 | `uiStylePreset.webview.enable` | 是否注入 webview 样式，默认 `true` |
 | `uiStylePreset.webview.removeCSP` | 是否移除 webview 的 CSP 限制，默认 `true` |
 | `uiStylePreset.watch` | 设置变更后自动应用，默认 `true` |
-| `uiStylePreset.reloadWithoutPrompting` | 应用/还原后直接重载窗口，不弹提示，默认 `false` |
 
 示例：
 
@@ -30,13 +29,21 @@
 
 在命令面板中还有两个命令：
 
-- `UI Style Preset: 应用当前预设并重新加载窗口`（`uiStylePreset.apply`）
+- `UI Style Preset: 应用当前预设`（`uiStylePreset.apply`）：应用后弹提示，需要完全退出并重启 VS Code 才生效
 - `UI Style Preset: 移除预设（还原为未注入状态）并重新加载窗口`（`uiStylePreset.rollback`）
 
 ## 预设存放位置
 
 - `presets/jetbrains-sidebar.css`：仿 JetBrains 竖向侧边栏风格的全部本地 CSS（88 条规则，与之前 `custom-ui-style.stylesheet` 内容一致）。
 - 以后新增风格：在 `presets/` 放一个新的 CSS 文件，在 `src/core/patch.js` 的 `PRESET_FILES` 与 `package.json` 的 `sidebarStyle.enum` 里各加一项即可。
+
+### 右侧边栏收起时的三点拉杆
+
+右侧边栏收起为窄轨时，窄轨左侧分隔线上会有可拖动的三点拉杆（和左侧侧边栏收起后的拉杆对应）：
+
+- CSS 预设把外层 SplitView 里处于 `maximum` 状态的右侧 sash 移到窄轨左侧并显示 `::after` 三点。
+- JS 补丁（仅 `jetbrains` 预设启用，切回 `vscode` 自动还原）：把 `workbench.parts.auxiliarybar` 的 `snap` getter 在隐藏时也返回 `true`，并让 `SplitView.updateSashEnablement` 在隐藏 snap 视图旁允许 sash 进入 `maximum` 状态（否则 VS Code 会把该 sash 置为 `disabled`，拉杆和拖动都不存在）。
+- 实测拖住该拉杆向左拖动可把右侧边栏拉出来；不操作时鼠标移开后三点自动隐藏。
 
 ## 工作原理（与 custom-ui-style 相同的打补丁思路）
 
@@ -56,7 +63,7 @@
    - 如果安装目录里有 custom-ui-style 留下的 `*.custom-ui-style.*` 备份，用它们作为原始基线；
    - 否则把当前文件（去掉我们/custom-ui-style 注入的块）作为基线。
    - 备份按 `appRoot` 隔离，VS Code 更新到新版本（新的 commit 目录）后会重新抓取基线，不会拿旧版本 CSS/JS 覆盖新版本。
-6. `uiStylePreset.sidebarStyle` 切回 `vscode` 时，只移除预设 CSS 块（字体 / webview 设置仍按设置生效）；命令 `uiStylePreset.rollback` 则把所有被修改文件完整还原为原始内容。
+6. `uiStylePreset.sidebarStyle` 切回 `vscode` 时，移除预设 CSS 块并还原辅助栏/右侧 sash 的 JS 补丁（字体 / webview 设置仍按设置生效）；命令 `uiStylePreset.rollback` 则把所有被修改文件完整还原为原始内容。
 
 ## 目录结构
 

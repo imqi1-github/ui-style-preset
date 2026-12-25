@@ -2,7 +2,7 @@
 	"name": "ui-style-preset",
 	"displayName": "UI Style Preset（侧边栏风格预设）",
 	"description": "仿 Custom UI Style 的本地 UI 风格预设扩展：用一条设置项切换侧边栏风格（VSCode 原生 / 仿 JetBrains IDE 竖向风格），内置本地编写的全部自定义 CSS。",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"publisher": "imqi1",
 	"repository": {
 		"type": "git",
@@ -92,12 +92,6 @@
 					"type": "boolean",
 					"default": true,
 					"description": "修改 uiStylePreset.* 设置后自动应用并提示重新加载窗口"
-				},
-				"uiStylePreset.reloadWithoutPrompting": {
-					"scope": "application",
-					"type": "boolean",
-					"default": false,
-					"description": "应用或还原预设后直接重新加载窗口，不弹出确认提示"
 				}
 			}
 		}

@@ -44,7 +44,7 @@ function pristineFixture(prefix = 'uisp-app-') {
 
 	const pristine = {
 		workbenchCss: 'BODY{}\n',
-		workbenchJs: `var a="Consolas, 'Courier New', monospace", b='\"Segoe WPC\", \"Segoe UI\", sans-serif';`,
+		workbenchJs: `var a="Consolas, 'Courier New', monospace", b='\"Segoe WPC\", \"Segoe UI\", sans-serif'; class A { get snap(){return this.layoutService.isVisible(this.partId)||!!this.paneCompositeBar.value?.getVisiblePaneCompositeIds().length} }`,
 		sessionsCss: 'S{}\n',
 		sessionsJs: `var a="Consolas, 'Courier New', monospace";`,
 		webviewHtml: '<meta http-equiv="Content-Security-Policy" content="x"><style>\nblockquote {\ncolor:red;\n}\n</style><script async type="module">console.log(1)</script>',
@@ -169,6 +169,24 @@ test('patchRendererScript replaces default font strings', () => {
 	assert.ok(out.includes("\\'PingFang SC\\', sans-serif"));
 	assert.ok(!out.includes('Consolas'));
 	assert.ok(!out.includes('Segoe WPC'));
+});
+
+test('aux snap patch makes auxiliarybar snap true and is reversible', () => {
+	const src = 'class A { get snap(){return this.layoutService.isVisible(this.partId)||!!this.paneCompositeBar.value?.getVisiblePaneCompositeIds().length} }';
+	const on = patch.patchRendererScript(src, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('this.partId==="workbench.parts.auxiliarybar"||this.layoutService.isVisible(this.partId)'));
+	const onAgain = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: true });
+	assert.equal(onAgain, on, 'idempotent');
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, src, 'native preset restores original snap getter');
+});
+
+test('SplitView sash enablement patch lets hidden snap view sash reach maximum state', () => {
+	const src = 'updateSashEnablement(){I&&t[l]&&(c<this._contentSize||this.endSnappingEnabled)?u.state=2:u.state=0}';
+	const on = patch.patchRendererScript(src, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('(this.viewItems[l+1].snap&&!this.viewItems[l+1].visible)'));
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, src);
 });
 
 test('engine apply, idempotency, native switch and rollback', () => {
