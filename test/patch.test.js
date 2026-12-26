@@ -235,6 +235,8 @@ test('rail phantom patch reserves the rail width for a hidden auxiliary bar and 
 	assert.ok(on.includes('get maximumSize(){return this.visible?this.view.maximumSize:this._uispRail()}'));
 	assert.ok(on.includes('_uispRail(){'));
 	assert.ok(on.includes('_uispSync(){'));
+	// 非右侧栏视图（左栏 / 面板 / 编辑器）的 setVisible 也会调 _uispSync，必须早退，否则会误删 uisp-phantom
+	assert.ok(on.includes('_uispSync(){try{if(!this._uispIsAux())return;'), 'non-aux views must not clear uisp-phantom');
 	assert.ok(on.includes('typeof this._cachedVisibleSize>"u"'), 'visible items must not reserve the rail');
 	assert.ok(on.includes('--ui-aux-rail-total'));
 	assert.ok(on.includes('uisp-phantom'));

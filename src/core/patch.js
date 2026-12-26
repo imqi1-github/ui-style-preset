@@ -113,7 +113,9 @@ const RAIL_METHODS_ANCHOR = 'get viewMaximumSize(){return this.view.maximumSize}
 const RAIL_METHODS =
 	'_uispIsAux(){if(this._uispAux===void 0){var v=this.view;this._uispAux=!!(v&&v.element&&v.element.classList&&v.element.classList.contains("auxiliarybar"))}return this._uispAux}' +
 	'_uispRail(){if(!this._uispIsAux()||typeof this._cachedVisibleSize>"u")return 0;try{var c=this.container,d=c&&c.ownerDocument;if(!d)return 0;var wb=d.querySelector(".monaco-workbench");if(!wb||!wb.classList.contains("floating-panels"))return 0;var cs=d.defaultView.getComputedStyle(wb),compact=wb.classList.contains("modern-ui-compact"),prop=compact?"--ui-aux-compact-width":"--ui-aux-rail-total",key=prop+"|"+cs.getPropertyValue(prop)+"|"+cs.getPropertyValue("--ui-aux-rail-width")+"|"+cs.getPropertyValue("--ui-aux-rail-gap")+"|"+cs.getPropertyValue("--ui-aux-rail-margin");if(this._uispKey!==key){var p=d.createElement("div");p.style.cssText="position:absolute;visibility:hidden;pointer-events:none;height:0;width:var("+prop+")";wb.appendChild(p);var w=p.getBoundingClientRect().width;p.remove();this._uispW=w>0?Math.round(w):0;this._uispKey=key;if(this._uispW>0&&!wb.classList.contains("uisp-phantom"))wb.classList.add("uisp-phantom")}return this._uispW}catch(e){return 0}}' +
-	'_uispSync(){try{var d=this.container&&this.container.ownerDocument,wb=d&&d.querySelector(".monaco-workbench");if(!wb)return;var on=this._uispRail()>0;if(on!==wb.classList.contains("uisp-phantom"))wb.classList.toggle("uisp-phantom",on)}catch(e){}}';
+	// 只有右侧栏自己的 ViewItem 才能改 uisp-phantom 类：别的视图（比如左侧栏）显示状态变化时也会走到
+	// setVisible -> _uispSync，它们的 _uispRail() 恒为 0，不早退就会把类误删掉。
+	'_uispSync(){try{if(!this._uispIsAux())return;var d=this.container&&this.container.ownerDocument,wb=d&&d.querySelector(".monaco-workbench");if(!wb)return;var on=this._uispRail()>0;if(on!==wb.classList.contains("uisp-phantom"))wb.classList.toggle("uisp-phantom",on)}catch(e){}}';
 const RAIL_PATCHES = [
 	[RAIL_METHODS_ANCHOR, RAIL_METHODS_ANCHOR + RAIL_METHODS],
 	[RAIL_CTOR_ORIGINAL, RAIL_CTOR_PATCHED],
