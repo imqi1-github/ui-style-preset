@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4
+
+- 恢复右侧栏交互的 JS patch（`workbench.desktop.main.js`）：收起后显示图标、三点拉杆、拖拽展开、点击当前激活 tab 收起右侧栏。
+- 修复「重启」机制：从 `reloadWindow` 改为「完全退出并重启」，避免 VS Code 1.151 因主进程缓存的校验和过期而在 reloadWindow 时误报「Your Code installation appears to be corrupt」。
+- 扩展激活改为 `*` 立即激活，右侧栏改为直接写 `workbench.secondarySideBar.defaultVisibility=visible` 并用 `focusAuxiliaryBar` 打开，启动时展开明显更快。
+- 收起态「骨架屏」：在侧栏自动展开之前，于窄轨图标位置显示浅色圆角矩形占位块（带呼吸动画，逐个错开相位）；数量跟随当前工作区右侧栏的 tab 数；点击占位块或三点拉杆即可展开侧栏。
+- 修复编辑器 / 终端在右侧栏收起时的横向溢出：JS patch 让隐藏的右侧栏在 SplitView 尺寸核算里保留窄轨宽度（读 `--ui-aux-rail-total`），引擎按窄轨排版；patch 未命中时退回旧的 CSS 硬缩方案。
+- 收起态窄轨紧贴编辑器右侧浮动间距（`--ui-aux-rail-gap: 0`），三点拉杆落在编辑器右缘与窄轨之间；窄轨边框颜色与展开态一致。
+
 ## 0.1.3
 
 - 不再修改 workbench 的 JS（避免 VS Code 1.151 「Your Code installation appears to be corrupt」警告），改通过 `workbench.html` 注入 DOM 层脚本实现交互：

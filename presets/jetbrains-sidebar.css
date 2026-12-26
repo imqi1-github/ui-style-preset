@@ -1,15 +1,17 @@
 /* Sidebar preset: JetBrains-like vertical style */
 /* ===== 右侧边栏（auxiliary bar）尺寸变量：改这里即可全局生效 ===== */
 .monaco-workbench {
-  --ui-aux-rail-width: 40px;    /* 图标轨宽度（打开状态 / 窄轨卡片宽度） */
+  --ui-aux-rail-width: 32px;    /* 图标轨宽度（打开状态 / 窄轨卡片宽度），与左侧活动栏一致 */
   --ui-aux-label-height: 35px;  /* 顶部标题标签高度 */
-  --ui-aux-rail-gap: 4px;       /* 窄轨与编辑器之间的缝隙（三点拉杆预留空间） */
+  --ui-aux-rail-gap: 0px;       /* 窄轨左边的额外缝隙；0 = 窄轨紧贴编辑器自带的 4px 浮动间距（三点拉杆就在这 4px 里） */
   --ui-aux-rail-margin: 4px;    /* 窄轨右侧 / 底部留白 */
   --ui-aux-rail-title: calc(var(--ui-aux-rail-width) - 2px);   /* 窄轨内标题宽（减 2px 边框） */
+  /* 窄轨占位总宽：JS patch 会在右侧栏隐藏时按这个值给引擎「占位」，编辑器据此排版，不留多余空隙 */
   --ui-aux-rail-total: calc(var(--ui-aux-rail-width) + var(--ui-aux-rail-gap) + var(--ui-aux-rail-margin));
   --ui-aux-compact-width: 36px; /* 紧凑模式窄轨卡片宽度 */
   --ui-aux-compact-title: calc(var(--ui-aux-compact-width) - 2px);
-  --ui-aux-sash-left: calc(var(--ui-aux-rail-total) + 2px); /* 三点拉杆 left 偏移（自动 = 总宽 + 2px 补偿） */
+  /* 三点拉杆 left 偏移：让 4px 宽的 sash 落在「编辑器右缘 ~ 窄轨左缘」之间（引擎把它放在窄轨左缘，这里再左移 4px） */
+  --ui-aux-sash-left: calc(var(--ui-aux-rail-total) + 6px);
   --ui-aux-sash-left-compact: 42px; /* 三点拉杆 left 偏移（紧凑） */
 }
 
@@ -354,7 +356,9 @@
   width: var(--ui-aux-rail-total) !important;
 }
 
-.monaco-workbench.floating-panels.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
+/* 兜底：JS 的「占位窄轨」patch 没生效（没有 uisp-phantom 类）时，用 CSS 把中间区域硬缩出窄轨的位置。
+   patch 生效时引擎已经按窄轨宽度排版，这两条必须停用，否则会多缩一次。 */
+.monaco-workbench.floating-panels.noauxiliarybar:not(.uisp-phantom) .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
   width: auto !important;
   right: var(--ui-aux-rail-total) !important;
 }
@@ -364,11 +368,12 @@
   visibility: visible !important;
   width: var(--ui-aux-rail-width) !important;
   margin: 0 var(--ui-aux-rail-margin) var(--ui-aux-rail-margin) var(--ui-aux-rail-gap) !important;
-  border: 1px solid var(--modern-ui-floating-card-border-color, var(--vscode-surface-border, #e5e5e5)) !important;
+  border: 1px solid #d8d8d8 !important;
   border-radius: var(--vscode-cornerRadius-large, 8px) !important;
   overflow: hidden !important;
   background: var(--vscode-activityBar-background) !important;
   height: calc(100% - var(--ui-aux-rail-margin)) !important;
+  box-sizing: border-box !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.auxiliarybar > .content {
@@ -385,7 +390,7 @@
   padding: 3px 0 0 0 !important;
 }
 
-.monaco-workbench.floating-panels.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
+.monaco-workbench.floating-panels.noauxiliarybar:not(.uisp-phantom) .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
   width: auto !important;
   margin-right: var(--ui-aux-rail-total) !important;
 }
@@ -397,6 +402,7 @@
 .monaco-workbench.floating-panels.noauxiliarybar .part.editor > .content {
   width: 100% !important;
   height: 100% !important;
+  overflow: hidden !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.editor .monaco-grid-view, .monaco-workbench.floating-panels.noauxiliarybar .part.editor .grid-view-container {
@@ -417,7 +423,7 @@
   width: var(--ui-aux-compact-width) !important;
 }
 
-.monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
+.monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar:not(.uisp-phantom) .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) {
   right: var(--ui-aux-compact-width) !important;
 }
 
@@ -437,7 +443,7 @@
   padding: 1px 0 0 0 !important;
 }
 
-.monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
+.monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar:not(.uisp-phantom) .split-view-container > .split-view-view:has(+ .split-view-view > .part.auxiliarybar) .split-view-view > .part.editor {
   margin-right: var(--ui-aux-compact-width) !important;
 }
 
@@ -570,9 +576,55 @@
   box-sizing: border-box !important;
 }
 
-.monaco-workbench .part.panel .xterm-screen, .monaco-workbench .part.auxiliarybar .xterm-screen {
+.monaco-workbench .xterm-screen {
+  width: 100% !important;
   max-width: 100% !important;
+  min-width: 0 !important;
   overflow: hidden !important;
+}
+
+/* 终端（编辑器内嵌）横向溢出：父容器只允许纵向滚动，canvas 按父宽度裁剪 */
+.monaco-workbench .xterm-scrollable-element {
+  overflow-x: hidden !important;
+  max-width: 100% !important;
+}
+.monaco-workbench .xterm-screen canvas {
+  max-width: 100% !important;
+}
+
+/* 骨架屏占位块（收起态、图标未渲染时显示）：浅色圆角矩形 + 呼吸动画。
+   - 画在 ::before 上：VS Code 对「非 icon 项」的 .action-label 有 `background: none !important`，
+     直接给 .action-label 上背景会被它清掉，占位块就看不见了。
+   - 选择器要写全（… > .title .composite-bar .monaco-action-bar .action-item …）：上面那条通用的
+     .action-label::before 规则带 !important 且更具体，不写全会被它压回 16px。 */
+@keyframes uisp-skeleton-breathe {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton .action-label.uisp-skeleton-dot::before {
+  content: "" !important;
+  display: block !important;
+  width: 18px !important;
+  height: 18px !important;
+  border-radius: 5px !important;
+  background: rgba(128, 128, 128, 0.18) !important;
+  animation: uisp-skeleton-breathe 1.8s ease-in-out infinite;
+}
+
+/* 逐个错开相位，形成轻微的波浪 */
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(2) .action-label.uisp-skeleton-dot::before { animation-delay: 0.12s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(3) .action-label.uisp-skeleton-dot::before { animation-delay: 0.24s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(4) .action-label.uisp-skeleton-dot::before { animation-delay: 0.36s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(5) .action-label.uisp-skeleton-dot::before { animation-delay: 0.48s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(6) .action-label.uisp-skeleton-dot::before { animation-delay: 0.6s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(7) .action-label.uisp-skeleton-dot::before { animation-delay: 0.72s; }
+.monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton:nth-child(8) .action-label.uisp-skeleton-dot::before { animation-delay: 0.84s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.uisp-skeleton .action-label.uisp-skeleton-dot::before {
+    animation: none;
+  }
 }
 
 .monaco-workbench .part.panel .xterm, .monaco-workbench .part.auxiliarybar .xterm {
@@ -628,7 +680,8 @@
   --modern-ui-activitybar-lane: 4px !important;
 }
 
-/* 右侧边栏收起为窄轨时：把右侧分隔用的 sash 放到窄轨左边并显示三点拖动拉杆（JS 已把辅助栏 snap 置为 true，使其进入 maximum 状态） */
+/* 右侧边栏收起为窄轨时：把右侧分隔用的 sash 放到「编辑器右缘 ~ 窄轨左缘」之间并显示三点拉杆
+   （JS 已把辅助栏 snap 置为 true，使其进入 maximum 状态；点击拉杆会展开侧栏） */
 .monaco-workbench.floating-panels.noauxiliarybar .monaco-split-view2.horizontal > .sash-container > .monaco-sash.vertical.maximum {
   left: calc(100% - var(--ui-aux-sash-left)) !important;
   pointer-events: auto !important;

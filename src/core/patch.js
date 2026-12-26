@@ -33,6 +33,12 @@ const NOTEBOOK_MONO_FONT =
 const WEBVIEW_DEFAULT_MONO_SELECTORS = ['.font-mono', 'code', 'pre', '.mono', '.monospace', 'kbd'];
 const WEBVIEW_DEFAULT_SANS_SELECTORS = ['.font-sans', '.github-markdown-body'];
 const WEBVIEW_ENTRY = 'blockquote {';
+
+// --- 下面四段是右侧栏交互的 JS patch（直接改 workbench.desktop.main.js）。---
+// 它们会触发 VS Code 1.151 的完整性校验，但该校验用的是「主进程启动时缓存的
+// checksum」，只要 patch 后做一次「完全退出并重启 VS Code」（而不是 Reload Window），
+// 主进程会重新读取我们已同步的 product.json checksum，就不会再弹「corrupted」警告。
+//
 // Auxiliary (right) sidebar snap getter in VS Code's PaneCompositePart.
 // When the secondary side bar is hidden it returns false, which disables the
 // editor|aux sash; forcing it true lets the sash go to its 'maximum' state so
@@ -65,85 +71,172 @@ const ICON_CLICK_TOGGLE_ORIGINAL =
 const ICON_CLICK_TOGGLE_PATCHED =
 	'if(this.part==="workbench.parts.auxiliarybar"){let n=this.layoutService.isVisible("workbench.parts.auxiliarybar"),r=this.paneCompositePart.getActivePaneComposite();if(n&&r?.getId()===this.compositeBarActionItem.id){this.layoutService.setPartHidden(!0,"workbench.parts.auxiliarybar");return}}if(this.part==="workbench.parts.activitybar"){';
 
-// DOM 层注入脚本：通过 workbench.html 的 <script src="./external.js"> 加载到全局作用域，
-// 不修改 workbench 的 ES module 内部实现，因此不会触发 VS Code 1.151 对
-// workbench.desktop.main.js 的完整性校验（「Your Code installation appears to be corrupt」）。
-// 这里只能做到 DOM 层面可达的功能：
-//   1. 收起态显示三点拉杆（给 editor|aux 的 sash 加 maximum class）
-//   2. 按下 / 拖动三点拉杆 -> 松开时展开右侧栏（替代原生拖拽）
-//   3. 点击当前激活的 tab -> 收起右侧栏（镜像左侧栏的 toggle 行为）
-const EXTERNAL_JS_SOURCE = `// UI Style Preset - DOM 层注入 JS（不修改 workbench JS 本体，避免 1.151 损坏校验）
+// updateCompositeBarItemsFromStorage：扩展注册完成后，图标可见性改用持久化的 `n.visible`
+// 而不是 shouldBeHidden，导致 SHOW_ICONS 的 patch 对收起态不起作用。这里强制 auxiliarybar
+// 始终走 shouldBeHidden（配合上面的 SHOW_ICONS patch，收起态也会显示图标）。
+const VISIBLE_FORCE_ORIGINAL =
+	'visible:this.hasExtensionsRegistered?n.visible&&!!this.getViewContainer(n.id):!this.shouldBeHidden(n.id,n)';
+const VISIBLE_FORCE_PATCHED =
+	'visible:this.part==="workbench.parts.auxiliarybar"?!this.shouldBeHidden(n.id,n):this.hasExtensionsRegistered?n.visible&&!!this.getViewContainer(n.id):!this.shouldBeHidden(n.id,n)';
+
+// updateCompositeBarItemsFromStorage 开头有一个 early-return：当 pinned 值没变时直接 return，
+// 导致上面的 VISIBLE_FORCE patch 根本不会执行、图标在启动时不渲染。这里把 early-return 关掉，
+// 让每次都能重新计算 visible 并渲染图标（配合 VISIBLE_FORCE + SHOW_ICONS，收起态也能显示）。
+const EARLY_RETURN_ORIGINAL =
+	'if(this.pinnedViewContainersValue===this.getStoredPinnedViewContainersValue())return;';
+const EARLY_RETURN_PATCHED = 'if(!1)return;';
+
+// --- 收起态「占位窄轨」patch（SplitView 的 ViewItem）---
+// 右侧栏隐藏（noauxiliarybar）时，VS Code 把它的视图宽度算成 0，编辑器按整窗宽度排版；
+// 而 CSS 又在右侧叠了一条窄轨，导致编辑器 / 终端内容比可见区域宽一截（被裁掉）。
+// 这里让「隐藏的辅助栏视图」在 SplitView 的尺寸核算里保留一个窄轨宽度
+// （读取 CSS 变量 --ui-aux-rail-total，紧凑模式读 --ui-aux-compact-width），
+// 引擎就会把中间区域排版成「整窗宽度 - 窄轨」，从根上消除溢出。
+// 同时给 .monaco-workbench 加 uisp-phantom 类，CSS 据此停用「用 !important 硬缩编辑器」的旧规则。
+// 五个锚点必须同时命中（且各只出现一次）才会打 patch，缺一个就整体跳过，避免出现半截 patch。
+const RAIL_CTOR_ORIGINAL = '(this._size=0,this._cachedVisibleSize=t.cachedVisibleSize)';
+const RAIL_CTOR_PATCHED = '(this._cachedVisibleSize=t.cachedVisibleSize,this._size=this._uispRail())';
+const RAIL_SET_VISIBLE_ORIGINAL =
+	'(this._cachedVisibleSize=typeof e=="number"?e:this.size,this.size=0),this.container.classList.toggle("visible",o);try{this.view.setVisible?.(o)}catch(t){console.error("Splitview: Failed to set visible view"),console.error(t)}}}';
+const RAIL_SET_VISIBLE_PATCHED =
+	'(this._cachedVisibleSize=typeof e=="number"?e:this.size,this.size=this._uispRail()),this.container.classList.toggle("visible",o);try{this.view.setVisible?.(o)}catch(t){console.error("Splitview: Failed to set visible view"),console.error(t)}this._uispSync()}}';
+const RAIL_MIN_ORIGINAL = 'get minimumSize(){return this.visible?this.view.minimumSize:0}';
+const RAIL_MIN_PATCHED = 'get minimumSize(){return this.visible?this.view.minimumSize:this._uispRail()}';
+const RAIL_MAX_ORIGINAL = 'get maximumSize(){return this.visible?this.view.maximumSize:0}';
+const RAIL_MAX_PATCHED = 'get maximumSize(){return this.visible?this.view.maximumSize:this._uispRail()}';
+const RAIL_METHODS_ANCHOR = 'get viewMaximumSize(){return this.view.maximumSize}get priority(){return this.view.priority}';
+// 注入到 ViewItem 上的三个方法：
+//   _uispIsAux  —— 这个视图是不是右侧栏（.part.auxiliarybar）
+//   _uispRail   —— 隐藏态下应保留的窄轨宽度（0 表示不占位）；用探针元素解析 CSS 变量，
+//                  隐藏态下 min/max 都返回它，SplitView 的 clamp 就不会把占位宽度抹掉
+//   _uispSync   —— 按当前是否占位，同步 workbench 上的 uisp-phantom 类
+const RAIL_METHODS =
+	'_uispIsAux(){if(this._uispAux===void 0){var v=this.view;this._uispAux=!!(v&&v.element&&v.element.classList&&v.element.classList.contains("auxiliarybar"))}return this._uispAux}' +
+	'_uispRail(){if(!this._uispIsAux()||typeof this._cachedVisibleSize>"u")return 0;try{var c=this.container,d=c&&c.ownerDocument;if(!d)return 0;var wb=d.querySelector(".monaco-workbench");if(!wb||!wb.classList.contains("floating-panels"))return 0;var cs=d.defaultView.getComputedStyle(wb),compact=wb.classList.contains("modern-ui-compact"),prop=compact?"--ui-aux-compact-width":"--ui-aux-rail-total",key=prop+"|"+cs.getPropertyValue(prop)+"|"+cs.getPropertyValue("--ui-aux-rail-width")+"|"+cs.getPropertyValue("--ui-aux-rail-gap")+"|"+cs.getPropertyValue("--ui-aux-rail-margin");if(this._uispKey!==key){var p=d.createElement("div");p.style.cssText="position:absolute;visibility:hidden;pointer-events:none;height:0;width:var("+prop+")";wb.appendChild(p);var w=p.getBoundingClientRect().width;p.remove();this._uispW=w>0?Math.round(w):0;this._uispKey=key;if(this._uispW>0&&!wb.classList.contains("uisp-phantom"))wb.classList.add("uisp-phantom")}return this._uispW}catch(e){return 0}}' +
+	'_uispSync(){try{var d=this.container&&this.container.ownerDocument,wb=d&&d.querySelector(".monaco-workbench");if(!wb)return;var on=this._uispRail()>0;if(on!==wb.classList.contains("uisp-phantom"))wb.classList.toggle("uisp-phantom",on)}catch(e){}}';
+const RAIL_PATCHES = [
+	[RAIL_METHODS_ANCHOR, RAIL_METHODS_ANCHOR + RAIL_METHODS],
+	[RAIL_CTOR_ORIGINAL, RAIL_CTOR_PATCHED],
+	[RAIL_SET_VISIBLE_ORIGINAL, RAIL_SET_VISIBLE_PATCHED],
+	[RAIL_MIN_ORIGINAL, RAIL_MIN_PATCHED],
+	[RAIL_MAX_ORIGINAL, RAIL_MAX_PATCHED],
+];
+
+function countOccurrences(haystack, needle) {
+	return String(haystack).split(needle).length - 1;
+}
+
+// DOM 层注入脚本：通过 workbench.html 的 <script src="./external.js"> 加载到全局作用域。
+// 收起态在图标位置显示「骨架屏」（占位圆点），数量由扩展写入的 ICON_COUNT 决定；
+// 点击占位圆点或三点拉杆都会展开侧栏（点击标题栏的原生「切换辅助边栏」按钮）。
+const EXTERNAL_JS_SOURCE = `// UI Style Preset - 骨架屏：收起时显示占位圆点（DOM 注入）
 (function () {
 	'use strict';
+	var ICON_COUNT = __ICON_COUNT__;
 
-	function getAuxSash() {
-		const sp = document.querySelector('.monaco-split-view2.horizontal');
-		if (!sp) return null;
-		const sashes = sp.querySelectorAll(':scope > .sash-container > .monaco-sash.vertical');
-		return sashes[sashes.length - 1] || null;
-	}
-
+	function getAux() { return document.querySelector('.part.auxiliarybar'); }
 	function isCollapsed() {
-		const wb = document.querySelector('.monaco-workbench');
+		var wb = document.querySelector('.monaco-workbench');
 		return !!(wb && wb.classList.contains('noauxiliarybar'));
 	}
+	// 右侧栏视图所在的 SplitView 里，离它左边缘最近的那根竖向 sash（编辑器 | 右侧栏）。
+	function getSash() {
+		var view = document.querySelector('.split-view-view:has(> .part.auxiliarybar)');
+		if (!view || !view.parentElement) return null;
+		var sp = view.parentElement.parentElement && view.parentElement.parentElement.parentElement;
+		if (!sp) return null;
+		var target = view.getBoundingClientRect().left;
+		var sashes = sp.querySelectorAll(':scope > .sash-container > .monaco-sash.vertical');
+		var best = null;
+		var bestDist = Infinity;
+		for (var i = 0; i < sashes.length; i++) {
+			var r = sashes[i].getBoundingClientRect();
+			var d = Math.abs((r.left + r.width / 2) - target);
+			if (d < bestDist) { bestDist = d; best = sashes[i]; }
+		}
+		return best;
+	}
+	// 标题栏右侧的「切换辅助边栏」按钮（用 codicon 类名定位，不依赖界面语言）。
+	function getToggleButton() {
+		return document.querySelector('.part.titlebar .action-label[class*="codicon-auxiliarybar-right"]')
+			|| document.getElementById('workbench.action.toggleAuxiliaryBar');
+	}
 
-	function expandAux() {
-		const aux = document.querySelector('.part.auxiliarybar');
+	function removeSkeleton() {
+		var items = document.querySelectorAll('.part.auxiliarybar .uisp-skeleton');
+		for (var i = 0; i < items.length; i++) items[i].remove();
+	}
+
+	function renderSkeleton() {
+		if (!ICON_COUNT || ICON_COUNT <= 0) return;
+		var aux = getAux();
 		if (!aux) return;
-		const firstIcon = aux.querySelector('.composite-bar .action-item .action-label');
-		if (firstIcon) firstIcon.click();
-	}
-
-	function setupToggle(aux) {
-		const cbar = aux.querySelector('.composite-bar');
-		if (!cbar || cbar.__toggleSetup) return;
-		cbar.__toggleSetup = true;
-		cbar.addEventListener('click', function (e) {
-			const item = e.target.closest('.action-item');
-			if (!item || !item.classList.contains('checked')) return;
-			const hideBtn = aux.querySelector('.codicon-auxiliarybar-close');
-			if (hideBtn) { e.stopPropagation(); hideBtn.click(); }
-		}, true);
-	}
-
-	// 点击 / 拖拽三点拉杆 -> 展开右侧栏。
-	// VS Code 的 sash 在侧栏收起时内部处于 disabled 状态，原生拖拽不响应，
-	// 所以这里自己监听 mousedown/mouseup：按下后再松开（无论是否拖动）就展开。
-	function setupGrip() {
-		const sash = getAuxSash();
-		if (!sash || sash.__gripSetup) return;
-		sash.__gripSetup = true;
-		let down = false;
-		sash.addEventListener('mousedown', function (e) {
-			if (e.button !== 0) return;
-			if (!isCollapsed()) return;
-			down = true;
-		}, true);
-		window.addEventListener('mouseup', function () {
-			if (!down) return;
-			down = false;
-			if (!isCollapsed()) return;
-			expandAux();
-		}, true);
-	}
-
-	function tick() {
-		const wb = document.querySelector('.monaco-workbench');
-		const aux = document.querySelector('.part.auxiliarybar');
-		if (aux) setupToggle(aux);
-		setupGrip();
-		const sash = getAuxSash();
-		if (wb && sash) {
-			const collapsed = wb.classList.contains('noauxiliarybar');
-			if (collapsed && !sash.classList.contains('maximum')) {
-				sash.classList.remove('disabled');
-				sash.classList.add('maximum');
-			}
+		var ul = aux.querySelector('.composite-bar .monaco-action-bar .actions-container');
+		if (!ul) return;
+		// 已有真实图标（原生渲染出来）则不再注入骨架。
+		if (ul.querySelector(':scope > .action-item:not(.uisp-skeleton)')) return;
+		// 已有骨架则跳过，避免重复追加。
+		if (ul.querySelector(':scope > .uisp-skeleton')) return;
+		for (var i = 0; i < ICON_COUNT; i++) {
+			var li = document.createElement('li');
+			// 带 icon 类：和原生图标项结构一致（否则 VS Code 会用 !important 清掉 .action-label 的背景）。
+			li.className = 'action-item icon uisp-skeleton';
+			li.setAttribute('role', 'tab');
+			li.style.cursor = 'pointer';
+			var a = document.createElement('a');
+			a.className = 'action-label uisp-skeleton-dot';
+			li.appendChild(a);
+			li.addEventListener('click', expandAux);
+			ul.appendChild(li);
 		}
 	}
 
-	setInterval(tick, 400);
+	function fire(type, target, x, y) {
+		var ev;
+		try {
+			ev = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: (type === 'mouseup' ? 0 : 1), view: window });
+		} catch (e) {
+			ev = document.createEvent('MouseEvents');
+			ev.initMouseEvent(type, true, true, window, 0, 0, 0, x, y, false, false, false, false, 0, null);
+		}
+		target.dispatchEvent(ev);
+	}
+
+	// 展开侧栏：点击标题栏的原生切换按钮（窄轨已在引擎里占位时，拖动拉杆不会展开）。
+	// 找不到按钮时退回「模拟向左拖动三点拉杆」。
+	function expandAux() {
+		if (!isCollapsed()) return;
+		var btn = getToggleButton();
+		if (btn) { btn.click(); return; }
+		var sash = getSash();
+		if (!sash) return;
+		var r = sash.getBoundingClientRect();
+		var x = r.left + r.width / 2;
+		var y = r.top + r.height / 2;
+		fire('mousedown', sash, x, y);
+		fire('mousemove', window, x - 240, y);
+		fire('mouseup', window, x - 240, y);
+	}
+
+	// 收起态下点击三点拉杆也展开侧栏。
+	function bindSash() {
+		var sash = getSash();
+		if (!sash || sash.__uispBound) return;
+		sash.__uispBound = true;
+		sash.addEventListener('click', function () { if (isCollapsed()) expandAux(); });
+	}
+
+	function tick() {
+		if (!isCollapsed()) {
+			removeSkeleton();
+			return;
+		}
+		renderSkeleton();
+		bindSash();
+	}
+
+	tick();
+	setInterval(tick, 150);
 })();
 `;
 
@@ -155,10 +248,16 @@ const EXTERNAL_STYLE_BLOCK_RE = /<!-- External Style Start -->[\s\S]*?<!-- Exter
 const EXTERNAL_SCRIPT_BLOCK_RE = /<!-- External Script Start -->[\s\S]*?<!-- External Script End -->\r?\n?/g;
 
 // external.js 第一行注释里的标识，用于识别「这个文件是我们注入的」（避免重复备份自身内容）。
-const EXTERNAL_JS_MARKER = 'UI Style Preset - DOM';
+const EXTERNAL_JS_MARKER = 'UI Style Preset - 骨架屏';
 
 function isOwnExternalJs(content) {
 	return typeof content === 'string' && content.includes(EXTERNAL_JS_MARKER);
+}
+
+// external.js 里骨架屏占位数量那一行；扩展在窗口激活时按「当前工作区」的 tab 数静默改写它。
+const EXTERNAL_JS_ICON_COUNT_RE = /var ICON_COUNT = \d+;/;
+function setExternalIconCount(content, count) {
+	return String(content).replace(EXTERNAL_JS_ICON_COUNT_RE, `var ICON_COUNT = ${Math.max(0, count | 0)};`);
 }
 
 const BLOCK_RE = /\/\* UI Style Preset Start \*\/\r?\n[\s\S]*?\r?\n\/\* UI Style Preset End \*\/(?:\r?\n)?/g;
@@ -369,11 +468,22 @@ function patchRendererScript(content, options) {
 	out = out.replaceAll(SASH_ENABLE_PATCHED, SASH_ENABLE_ORIGINAL);
 	out = out.replaceAll(SHOW_ICONS_PATCHED, SHOW_ICONS_ORIGINAL);
 	out = out.replaceAll(ICON_CLICK_TOGGLE_PATCHED, ICON_CLICK_TOGGLE_ORIGINAL);
+	out = out.replaceAll(VISIBLE_FORCE_PATCHED, VISIBLE_FORCE_ORIGINAL);
+	out = out.replaceAll(EARLY_RETURN_PATCHED, EARLY_RETURN_ORIGINAL);
+	// 先还原注入的方法（它紧跟在 RAIL_METHODS_ANCHOR 后面），再还原其余四处。
+	for (const [original, patched] of RAIL_PATCHES) out = out.replaceAll(patched, () => original);
 	if (options.auxSnap) {
 		out = out.replaceAll(AUX_SNAP_ORIGINAL, AUX_SNAP_PATCHED);
 		out = out.replaceAll(SASH_ENABLE_ORIGINAL, SASH_ENABLE_PATCHED);
 		out = out.replaceAll(SHOW_ICONS_ORIGINAL, SHOW_ICONS_PATCHED);
 		out = out.replaceAll(ICON_CLICK_TOGGLE_ORIGINAL, ICON_CLICK_TOGGLE_PATCHED);
+		out = out.replaceAll(VISIBLE_FORCE_ORIGINAL, VISIBLE_FORCE_PATCHED);
+		out = out.replaceAll(EARLY_RETURN_ORIGINAL, EARLY_RETURN_PATCHED);
+		// 占位窄轨：五个锚点必须同时命中且各只出现一次，否则整体跳过（VS Code 升级后
+		// 压缩代码变了就退回到「CSS 叠轨 + 裁剪」的旧行为，而不是打出一个半截 patch）。
+		if (RAIL_PATCHES.every(([original]) => countOccurrences(out, original) === 1)) {
+			for (const [original, patched] of RAIL_PATCHES) out = out.replaceAll(original, () => patched);
+		}
 	}
 	return out;
 }
@@ -545,7 +655,9 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 			const key = target.kind;
 			if (key === 'externalJs') {
 				// 我们新增的文件：预设激活且是桌面版时才写，否则不产出（由 apply 负责删除）。
-				if (injectScript && canInjectHtml) result[key] = EXTERNAL_JS_SOURCE;
+				if (injectScript && canInjectHtml) {
+					result[key] = EXTERNAL_JS_SOURCE.replace('__ICON_COUNT__', String(options.iconCount || 0));
+				}
 				continue;
 			}
 			if (!fs.existsSync(target.file) && !fs.existsSync(backupPath(target))) continue;
@@ -563,10 +675,11 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 					sans: options.font.sansSerif,
 					presetCss: '',
 				});
-			} else if (key === 'workbenchJs' || key === 'sessionsJs') {
-				// VS Code 1.151 对 workbench/sessions 的 JS 有新的完整性校验，任何改动都会触发
-				// 「Your Code installation appears to be corrupt」。因此这里不再改 JS（保留原始内容），
-				// 样式只通过 CSS 实现。
+			} else if (key === 'workbenchJs') {
+				// 右侧栏交互（三点拉杆 / 拖拽 / toggle）通过改 workbench JS 实现。字体不在这里改。
+				result[key] = patchRendererScript(baseline, { mono: '', sans: '', auxSnap: options.auxSnap });
+			} else if (key === 'sessionsJs') {
+				// sessions 页不涉及右侧栏，保持原始内容。
 				result[key] = baseline;
 			} else if (key === 'webviewHtml') {
 				result[key] = patchWebviewHtml(baseline, {
@@ -588,7 +701,9 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		const active = preset !== EMPTY_PRESET;
 		const options = {
 			presetCss: readPresetCss(presetDir, preset),
+			auxSnap: active,
 			injectScript: active,
+			iconCount: (config.iconCount | 0) || 0,
 			font: {
 				monospace: (config.font && config.font.monospace) || '',
 				sansSerif: (config.font && config.font.sansSerif) || '',
@@ -627,8 +742,8 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		}
 
 		// Refresh product.json checksums for every patched target whose file exists.
-		// Custom UI Style patched product.json too, so this keeps VS Code from
-		// complaining about modified installation files.
+		// VS Code 1.151 的完整性校验在主进程启动时读取这里的 checksum；改 JS 后必须
+		// 同步，配合「完全退出并重启」才不会弹「corrupted」警告。
 		const patchedFiles = Object.values(targets)
 			.map((t) => t.file)
 			.filter((f) => fs.existsSync(f));
@@ -712,10 +827,27 @@ module.exports = {
 	SHOW_ICONS_PATCHED,
 	ICON_CLICK_TOGGLE_ORIGINAL,
 	ICON_CLICK_TOGGLE_PATCHED,
+	VISIBLE_FORCE_ORIGINAL,
+	VISIBLE_FORCE_PATCHED,
+	EARLY_RETURN_ORIGINAL,
+	EARLY_RETURN_PATCHED,
+	RAIL_CTOR_ORIGINAL,
+	RAIL_CTOR_PATCHED,
+	RAIL_SET_VISIBLE_ORIGINAL,
+	RAIL_SET_VISIBLE_PATCHED,
+	RAIL_MIN_ORIGINAL,
+	RAIL_MIN_PATCHED,
+	RAIL_MAX_ORIGINAL,
+	RAIL_MAX_PATCHED,
+	RAIL_METHODS_ANCHOR,
+	RAIL_METHODS,
+	RAIL_PATCHES,
 	EXTERNAL_JS_SOURCE,
 	HTML_SCRIPT_START,
 	HTML_SCRIPT_END,
 	EXTERNAL_JS_MARKER,
+	EXTERNAL_JS_ICON_COUNT_RE,
+	setExternalIconCount,
 	sha256Checksum,
 	escapeQuote,
 	normalizePreset,

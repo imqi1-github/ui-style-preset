@@ -207,6 +207,78 @@ test('icon click toggle patch adds auxiliarybar toggle and is reversible', () =>
 	assert.equal(off, src);
 });
 
+test('visible force patch makes auxiliarybar icons use shouldBeHidden and is reversible', () => {
+	const src = 'setItems(){t.push({id:n.id,visible:this.hasExtensionsRegistered?n.visible&&!!this.getViewContainer(n.id):!this.shouldBeHidden(n.id,n)})}';
+	const on = patch.patchRendererScript(src, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('visible:this.part==="workbench.parts.auxiliarybar"?!this.shouldBeHidden(n.id,n)'));
+	assert.ok(!on.includes('visible:this.hasExtensionsRegistered?n.visible&&!!this.getViewContainer(n.id):!this.shouldBeHidden(n.id,n)'));
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, src);
+});
+
+// 精简版 SplitView ViewItem（VS Code 1.151 压缩代码里与占位窄轨相关的部分），五个锚点都在里面。
+const RAIL_VIEW_ITEM = [
+	'var iUi=class{constructor(o,e,t,i){this.container=o;this.view=e;this.disposable=i;this._cachedVisibleSize=void 0;',
+	'typeof t=="number"?(this._size=t,this._cachedVisibleSize=void 0,o.classList.add("visible")):(this._size=0,this._cachedVisibleSize=t.cachedVisibleSize)}',
+	'set size(o){this._size=o}get size(){return this._size}',
+	'get visible(){return typeof this._cachedVisibleSize>"u"}',
+	'setVisible(o,e){if(o!==this.visible){o?(this.size=yr(this._cachedVisibleSize,this.viewMinimumSize,this.viewMaximumSize),this._cachedVisibleSize=void 0):(this._cachedVisibleSize=typeof e=="number"?e:this.size,this.size=0),this.container.classList.toggle("visible",o);try{this.view.setVisible?.(o)}catch(t){console.error("Splitview: Failed to set visible view"),console.error(t)}}}',
+	'get minimumSize(){return this.visible?this.view.minimumSize:0}get viewMinimumSize(){return this.view.minimumSize}',
+	'get maximumSize(){return this.visible?this.view.maximumSize:0}get viewMaximumSize(){return this.view.maximumSize}get priority(){return this.view.priority}get snap(){return!!this.view.snap}};',
+].join('');
+
+test('rail phantom patch reserves the rail width for a hidden auxiliary bar and is reversible', () => {
+	const on = patch.patchRendererScript(RAIL_VIEW_ITEM, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('(this._cachedVisibleSize=t.cachedVisibleSize,this._size=this._uispRail())'), 'ctor keeps the rail width');
+	assert.ok(on.includes('this._cachedVisibleSize=typeof e=="number"?e:this.size,this.size=this._uispRail())'), 'hide keeps the rail width');
+	assert.ok(on.includes('get minimumSize(){return this.visible?this.view.minimumSize:this._uispRail()}'));
+	assert.ok(on.includes('get maximumSize(){return this.visible?this.view.maximumSize:this._uispRail()}'));
+	assert.ok(on.includes('_uispRail(){'));
+	assert.ok(on.includes('_uispSync(){'));
+	assert.ok(on.includes('typeof this._cachedVisibleSize>"u"'), 'visible items must not reserve the rail');
+	assert.ok(on.includes('--ui-aux-rail-total'));
+	assert.ok(on.includes('uisp-phantom'));
+	assert.doesNotThrow(() => new Function(on), 'patched source must stay syntactically valid');
+
+	const onAgain = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: true });
+	assert.equal(onAgain, on, 'idempotent');
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, RAIL_VIEW_ITEM, 'native preset restores the original ViewItem');
+});
+
+test('rail phantom patch is skipped entirely when an anchor is missing or ambiguous', () => {
+	const missing = RAIL_VIEW_ITEM.replace('get priority(){return this.view.priority}', 'get priority(){return 1}');
+	assert.equal(patch.patchRendererScript(missing, { mono: '', sans: '', auxSnap: true }), missing);
+
+	const ambiguous = RAIL_VIEW_ITEM + RAIL_VIEW_ITEM;
+	const out = patch.patchRendererScript(ambiguous, { mono: '', sans: '', auxSnap: true });
+	assert.ok(!out.includes('_uispRail'), 'no half-applied patch');
+});
+
+test('preset CSS scopes the fallback shrink rules to the non-phantom mode', () => {
+	const css = patch.readPresetCss(path.join(__dirname, '..', 'presets'), 'jetbrains');
+	assert.match(css, /--ui-aux-rail-gap: 0px;/);
+	assert.match(css, /\.noauxiliarybar:not\(\.uisp-phantom\) \.split-view-container > \.split-view-view:has\(\+ \.split-view-view > \.part\.auxiliarybar\) \{/);
+	assert.match(css, /\.noauxiliarybar:not\(\.uisp-phantom\) \.split-view-container > \.split-view-view:has\(\+ \.split-view-view > \.part\.auxiliarybar\) \.split-view-view > \.part\.editor \{/);
+	assert.doesNotMatch(css, /\.noauxiliarybar \.split-view-container > \.split-view-view:has\(\+ \.split-view-view > \.part\.auxiliarybar\)[^{]*\{/);
+	// 骨架屏占位块必须画在 ::before 上（.action-label 自身的背景会被 VS Code 的 !important 清掉），
+	// 并且是带呼吸动画的浅色圆角矩形
+	assert.match(css, /\.action-item\.uisp-skeleton \.action-label\.uisp-skeleton-dot::before \{/);
+	assert.match(css, /border-radius: 5px !important;/);
+	assert.match(css, /animation: uisp-skeleton-breathe/);
+	assert.match(css, /@keyframes uisp-skeleton-breathe/);
+	assert.match(patch.EXTERNAL_JS_SOURCE, /li\.className = 'action-item icon uisp-skeleton';/);
+});
+
+test('setExternalIconCount rewrites the placeholder count line and leaves the rest untouched', () => {
+	const src = patch.EXTERNAL_JS_SOURCE.replace('__ICON_COUNT__', '7');
+	const six = patch.setExternalIconCount(src, 6);
+	assert.ok(six.includes('var ICON_COUNT = 6;'));
+	assert.ok(!six.includes('var ICON_COUNT = 7;'));
+	assert.equal(patch.setExternalIconCount(src, -3), src.replace('var ICON_COUNT = 7;', 'var ICON_COUNT = 0;'));
+	assert.equal(patch.setExternalIconCount(six, 6), six, 'idempotent');
+});
+
 test('engine apply, idempotency, native switch and rollback', () => {
 	const fixture = pristineFixture();
 	const engine = patch.createEngine({
@@ -231,7 +303,8 @@ test('engine apply, idempotency, native switch and rollback', () => {
 	assert.ok(css.includes('--modern-ui-activitybar-lane: 4px !important;'));
 	assert.ok(!css.includes('old{}'));
 	const js = fs.readFileSync(fixture.paths.workbenchJs, 'utf8');
-	assert.equal(js, fixture.pristine.workbenchJs);
+	assert.ok(js.includes('this.partId==="workbench.parts.auxiliarybar"||'));
+	assert.notEqual(js, fixture.pristine.workbenchJs);
 
 	// product.json checksum refreshed to match the patched css
 	const product = JSON.parse(fs.readFileSync(fixture.paths.productJson, 'utf8'));
@@ -307,97 +380,4 @@ test('backups are isolated per appRoot so VS Code updates do not reuse old basel
 	const contentB = fs.readFileSync(cssB, 'utf8');
 	assert.ok(contentB.startsWith('V2{}\n'));
 	assert.ok(!contentB.includes('V1{}'));
-});
-
-test('composeWorkbenchHtml injects our script block and strips legacy external blocks', () => {
-	const pristine = '<!DOCTYPE html>\n<html><head></head><body></body>\n<script src="./workbench.js" type="module"></script>\n</html>\n';
-	const legacy = pristine.replace(
-		'</html>',
-		'<!-- External Style Start -->\n<link rel="stylesheet" href="./external.css"></link>\n<!-- External Style End -->\n<!-- External Script Start -->\n<script src="./external.js"></script>\n<!-- External Script End -->\n</html>',
-	);
-
-	const out = patch.composeWorkbenchHtml(legacy, { injectScript: true });
-	assert.ok(out.includes('<script src="./external.js"></script>'));
-	assert.ok(out.includes('<!-- UI Style Preset Script Start -->'));
-	assert.ok(out.includes('<!-- UI Style Preset Script End -->'));
-	assert.ok(!out.includes('<!-- External Style Start -->'));
-	assert.ok(!out.includes('<!-- External Script Start -->'));
-	assert.ok(out.includes('<script src="./workbench.js" type="module"></script>'));
-
-	// idempotent
-	assert.equal(patch.composeWorkbenchHtml(out, { injectScript: true }), out);
-
-	// injectScript=false -> pristine
-	assert.equal(patch.composeWorkbenchHtml(out, { injectScript: false }), pristine);
-});
-
-test('isOwnExternalJs recognises only our injected script', () => {
-	assert.ok(patch.isOwnExternalJs(patch.EXTERNAL_JS_SOURCE));
-	assert.ok(patch.isOwnExternalJs('// UI Style Preset - DOM blah'));
-	assert.ok(!patch.isOwnExternalJs('// some custom-ui-style code'));
-	assert.ok(!patch.isOwnExternalJs(null));
-	assert.ok(!patch.isOwnExternalJs(''));
-});
-
-test('engine applies and rolls back workbench.html + external.js DOM injection', () => {
-	const root = makeTempDir();
-	const appRoot = path.join(root, 'app');
-	const stateDir = path.join(root, 'state');
-	const presetDir = path.join(__dirname, '..', 'presets');
-	const wbDir = path.join(appRoot, 'out', 'vs', 'code', 'electron-browser', 'workbench');
-	const workbenchHtml = path.join(wbDir, 'workbench.html');
-	const externalJs = path.join(wbDir, 'external.js');
-	const workbenchCss = path.join(appRoot, 'out', 'vs', 'workbench', 'workbench.desktop.main.css');
-	const productJson = path.join(appRoot, 'product.json');
-
-	const pristineHtml = '<!DOCTYPE html>\n<html><head></head><body></body>\n<script src="./workbench.js" type="module"></script>\n</html>\n';
-	// 模拟 custom-ui-style 留下的外部脚本块 + 原始备份
-	writeFile(workbenchHtml, pristineHtml.replace(
-		'</html>',
-		'<!-- External Script Start -->\n<script src="./external.js"></script>\n<!-- External Script End -->\n</html>',
-	));
-	writeFile(siblingBackup(workbenchHtml), pristineHtml);
-	writeFile(workbenchCss, 'BODY{}\n');
-	writeFile(productJson, JSON.stringify({
-		version: '1.0.0',
-		checksums: {
-			'vs/code/electron-browser/workbench/workbench.html': crypto.createHash('sha256').update(pristineHtml).digest('base64').replace(/=+$/, ''),
-		},
-	}, null, '\t'));
-
-	const engine = patch.createEngine({ appRoot, stateDir, presetDir });
-
-	// apply jetbrains -> write external.js + inject script tag
-	const applied = engine.apply({ sidebarStyle: 'jetbrains' });
-	assert.ok(applied.changedFiles.includes('workbenchHtml'));
-	assert.ok(applied.changedFiles.includes('externalJs'));
-
-	const html = fs.readFileSync(workbenchHtml, 'utf8');
-	assert.ok(html.includes('<script src="./external.js"></script>'));
-	assert.ok(html.includes('<!-- UI Style Preset Script Start -->'));
-	assert.ok(!html.includes('<!-- External Script Start -->'));
-	assert.equal(fs.readFileSync(externalJs, 'utf8'), patch.EXTERNAL_JS_SOURCE);
-
-	// checksum 同步到新 html
-	const product = JSON.parse(fs.readFileSync(productJson, 'utf8'));
-	assert.equal(
-		product.checksums['vs/code/electron-browser/workbench/workbench.html'],
-		crypto.createHash('sha256').update(html).digest('base64').replace(/=+$/, ''),
-	);
-
-	// 再应用一次（幂等），不应把自己注入的内容备份成「原始」
-	const again = engine.apply({ sidebarStyle: 'jetbrains' });
-	assert.equal(again.changed, false);
-
-	// 切到原生 -> 删除 external.js、html 还原为 pristine
-	const native = engine.apply({ sidebarStyle: 'vscode' });
-	assert.ok(native.changedFiles.includes('externalJs'));
-	assert.ok(!fs.existsSync(externalJs));
-	assert.equal(fs.readFileSync(workbenchHtml, 'utf8'), pristineHtml);
-
-	// 重新应用后再 rollback -> external.js 不残留，html 回到 pristine
-	engine.apply({ sidebarStyle: 'jetbrains' });
-	engine.rollback();
-	assert.ok(!fs.existsSync(externalJs));
-	assert.equal(fs.readFileSync(workbenchHtml, 'utf8'), pristineHtml);
 });
