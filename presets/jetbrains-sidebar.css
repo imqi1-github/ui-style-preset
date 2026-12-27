@@ -577,7 +577,7 @@
 }
 
 .monaco-workbench .xterm-screen {
-  width: 100% !important;
+  /* 不能加 width: 100%：.xterm-screen 的 z-index(31) 高于滚动条(11)，铺满会盖住右侧滚动条，点击穿透到终端文本 */
   max-width: 100% !important;
   min-width: 0 !important;
   overflow: hidden !important;
