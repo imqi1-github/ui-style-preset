@@ -1,15 +1,17 @@
 /* Sidebar preset: JetBrains-like vertical style */
 /* ===== 右侧边栏（auxiliary bar）尺寸变量：改这里即可全局生效 ===== */
 .monaco-workbench {
-  --ui-aux-rail-width: 32px;    /* 图标轨宽度（打开状态 / 窄轨卡片宽度），与左侧活动栏一致 */
+  --ui-aux-rail-width: 36px;    /* 图标轨外宽（展开态标题轨 / 收起态窄轨卡片），与左侧活动栏外宽一致 */
   --ui-aux-label-height: 35px;  /* 顶部标题标签高度 */
   --ui-aux-rail-gap: 0px;       /* 窄轨左边的额外缝隙；0 = 窄轨紧贴编辑器自带的 4px 浮动间距（三点拉杆就在这 4px 里） */
   --ui-aux-rail-margin: 4px;    /* 窄轨右侧 / 底部留白 */
-  --ui-aux-rail-title: calc(var(--ui-aux-rail-width) - 2px);   /* 窄轨内标题宽（减 2px 边框） */
+  --ui-aux-rail-title: calc(var(--ui-aux-rail-width) - 2px);   /* 收起态窄轨内标题宽（窄轨卡片自带左右 1px 边框，减 2px） */
+  --ui-aux-rail-open: calc(var(--ui-aux-rail-width) - 1px);    /* 展开态图标轨标题宽（右侧栏只有右侧 1px 边框，减 1px；配合 1px 左内边距，内容区 34px 与左侧活动栏一致） */
   /* 窄轨占位总宽：JS patch 会在右侧栏隐藏时按这个值给引擎「占位」，编辑器据此排版，不留多余空隙 */
   --ui-aux-rail-total: calc(var(--ui-aux-rail-width) + var(--ui-aux-rail-gap) + var(--ui-aux-rail-margin));
   --ui-aux-compact-width: 36px; /* 紧凑模式窄轨卡片宽度 */
   --ui-aux-compact-title: calc(var(--ui-aux-compact-width) - 2px);
+  --ui-aux-compact-open: calc(var(--ui-aux-compact-width) - 1px);
   /* 三点拉杆 left 偏移：让 4px 宽的 sash 落在「编辑器右缘 ~ 窄轨左缘」之间（引擎把它放在窄轨左缘，这里再左移 4px） */
   --ui-aux-sash-left: calc(var(--ui-aux-rail-total) + 6px);
   --ui-aux-sash-left-compact: 42px; /* 三点拉杆 left 偏移（紧凑） */
@@ -43,12 +45,13 @@
 
 .monaco-workbench .part.auxiliarybar > .title {
   order: 1 !important;
-  flex: 0 0 var(--ui-aux-rail-width) !important;
-  width: var(--ui-aux-rail-width) !important;
-  min-width: var(--ui-aux-rail-width) !important;
-  max-width: var(--ui-aux-rail-width) !important;
+  flex: 0 0 var(--ui-aux-rail-open) !important;
+  width: var(--ui-aux-rail-open) !important;
+  min-width: var(--ui-aux-rail-open) !important;
+  max-width: var(--ui-aux-rail-open) !important;
   height: 100% !important;
-  padding: 3px 0 0 0 !important;
+  /* 左内边距 1px：标题内容区 34px，与左侧活动栏（外宽 36px 含左右边框）的内容区一致 */
+  padding: 3px 0 0 1px !important;
   margin: 0 !important;
   box-sizing: border-box !important;
   display: flex !important;
@@ -67,7 +70,7 @@
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
-  right: var(--ui-aux-rail-width) !important;
+  right: var(--ui-aux-rail-open) !important;
   height: var(--ui-aux-label-height) !important;
   max-width: none !important;
   width: auto !important;
@@ -89,7 +92,7 @@
   display: flex !important;
   position: absolute !important;
   top: 0 !important;
-  right: var(--ui-aux-rail-width) !important;
+  right: var(--ui-aux-rail-open) !important;
   height: var(--ui-aux-label-height) !important;
   align-items: center !important;
   justify-content: flex-end !important;
@@ -145,8 +148,9 @@
 
 .monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item {
   position: relative !important;
-  width: 0 !important;
-  min-width: 0 !important;
+  /* 与左侧活动栏一致：图标项 32px 居中，悬停背景 28px 居中于图标项 */
+  width: 32px !important;
+  min-width: 32px !important;
   height: 32px !important;
   min-height: 32px !important;
   padding: 0 !important;
@@ -211,7 +215,7 @@
   display: block !important;
   position: absolute !important;
   top: 0 !important;
-  right: -19px !important;
+  right: -1px !important;   /* 贴在右侧边框内侧，与左侧活动栏的左侧指示条对称 */
   left: auto !important;
   width: 2px !important;
   height: 100% !important;
@@ -368,7 +372,8 @@
   visibility: visible !important;
   width: var(--ui-aux-rail-width) !important;
   margin: 0 var(--ui-aux-rail-margin) var(--ui-aux-rail-margin) var(--ui-aux-rail-gap) !important;
-  border: 1px solid #d8d8d8 !important;
+  /* 透明边框：去掉收起态窄轨的白色描边，同时保留 1px 边框占位，窄轨内的标题 / 图标仍按原尺寸居中 */
+  border: 1px solid transparent !important;
   border-radius: var(--vscode-cornerRadius-large, 8px) !important;
   overflow: hidden !important;
   background: var(--vscode-activityBar-background) !important;
@@ -452,27 +457,20 @@
 }
 
 .monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title {
-  width: var(--ui-aux-compact-title) !important;
-  flex: 0 0 var(--ui-aux-compact-title) !important;
-  min-width: var(--ui-aux-compact-title) !important;
-  max-width: var(--ui-aux-compact-title) !important;
+  width: var(--ui-aux-compact-open) !important;
+  flex: 0 0 var(--ui-aux-compact-open) !important;
+  min-width: var(--ui-aux-compact-open) !important;
+  max-width: var(--ui-aux-compact-open) !important;
   padding-top: 1px !important;
 }
 
-.monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title > .title-label {
-  right: var(--ui-aux-compact-title) !important;
-}
-
-.monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item.checked::after {
-  right: -17px !important;
+.monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title > .title-label,
+.monaco-workbench.floating-panels.modern-ui-compact .part.auxiliarybar > .title > .title-actions {
+  right: var(--ui-aux-compact-open) !important;
 }
 
 .monaco-workbench .part.auxiliarybar > .title .composite-bar .monaco-action-bar .action-item .tab-divider {
   display: none !important;
-}
-
-.monaco-workbench.floating-panels:not(.modern-ui-compact):not(.noauxiliarybar) .part.auxiliarybar > .title {
-  padding-left: 2px !important;
 }
 
 .monaco-workbench.floating-panels.noauxiliarybar .part.editor > .content .monaco-grid-branch-node > .monaco-split-view2 > .monaco-scrollable-element > .split-view-container {

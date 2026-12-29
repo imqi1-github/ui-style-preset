@@ -270,6 +270,9 @@ test('preset CSS scopes the fallback shrink rules to the non-phantom mode', () =
 	assert.match(css, /animation: uisp-skeleton-breathe/);
 	assert.match(css, /@keyframes uisp-skeleton-breathe/);
 	assert.match(patch.EXTERNAL_JS_SOURCE, /li\.className = 'action-item icon uisp-skeleton';/);
+	// 收起态窄轨不画白色描边（#d8d8d8），保留 1px 透明边框维持尺寸
+	assert.doesNotMatch(css, /#d8d8d8/i);
+	assert.match(css, /\.noauxiliarybar \.part\.auxiliarybar \{[^}]*border: 1px solid transparent !important;/);
 });
 
 test('setExternalIconCount rewrites the placeholder count line and leaves the rest untouched', () => {
