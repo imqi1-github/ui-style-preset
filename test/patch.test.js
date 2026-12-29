@@ -342,6 +342,52 @@ test('engine apply, idempotency, native switch and rollback', () => {
 	assert.equal(engine.status().applied, false);
 });
 
+test('engine.check reports stale files without touching the install', () => {
+	const fixture = pristineFixture();
+	const engine = patch.createEngine({ appRoot: fixture.appRoot, stateDir: fixture.stateDir, presetDir: fixture.presetDir });
+	const config = {
+		sidebarStyle: 'jetbrains',
+		font: { monospace: '', sansSerif: '' },
+		webview: { stylesheet: {}, enable: true, removeCSP: true },
+	};
+	const snapshot = () => Object.fromEntries(
+		Object.values(engine.targets).map((t) => [t.kind, fs.existsSync(t.file) ? fs.readFileSync(t.file, 'utf8') : null]),
+	);
+	// 夹具默认没有 workbench.html；补上它，引擎才会注入 external.js（骨架屏脚本）。
+	writeFile(engine.paths.workbenchHtml, '<html><body></body></html>');
+
+	// 尚未应用：check 只报告过期文件，不写安装目录。
+	const before = snapshot();
+	const initial = engine.check(config);
+	assert.equal(initial.upToDate, false);
+	assert.ok(initial.staleFiles.includes('workbenchCss'));
+	assert.deepEqual(snapshot(), before, 'check must not modify the install');
+	assert.equal(initial.previouslyApplied, false);
+
+	engine.apply(config);
+	const applied = snapshot();
+	const fresh = engine.check(config);
+	assert.equal(fresh.upToDate, true);
+	assert.deepEqual(fresh.staleFiles, []);
+	assert.equal(fresh.previouslyApplied, true, 'the applied config is remembered');
+
+	// 只改占位数量：不算过期（由扩展静默同步），也不算新的配置。
+	const sameStyle = engine.check({ ...config, iconCount: 3 });
+	assert.equal(sameStyle.upToDate, true);
+	assert.equal(sameStyle.iconCountStale, true);
+
+	// 配置改了：文件被标记为过期，且这不是用户确认过的配置。
+	const changed = engine.check({ ...config, font: { monospace: "'Fira Code'", sansSerif: '' } });
+	assert.equal(changed.upToDate, false);
+	assert.equal(changed.previouslyApplied, false);
+	assert.deepEqual(snapshot(), applied, 'a stale config must not be written by check');
+
+	// 关闭预设后残留的 external.js 也算过期。
+	assert.ok(fs.existsSync(fixture.appRoot + '/out/vs/code/electron-browser/workbench/external.js'));
+	const native = engine.check({ ...config, sidebarStyle: 'vscode' });
+	assert.ok(native.staleFiles.includes('externalJs'));
+});
+
 test('engine without pre-existing custom-ui-style backups still captures pristine baselines', () => {
 	const root = makeTempDir();
 	const appRoot = path.join(root, 'app');

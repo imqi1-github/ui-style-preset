@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Build the VSIX package for the ui-style-preset extension.
+ * Build the VSIX package for the vscode-ui-style-preset extension.
  * Zero dependencies; reuses the tiny ZIP writer from src/core/zip.js.
  */
 const fs = require('node:fs');

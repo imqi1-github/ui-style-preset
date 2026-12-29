@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- 扩展改名：扩展 ID 从 `imqi1.ui-style-preset` 改为 `imqi1.vscode-ui-style-preset`，命令、输出面板和提示文案统一加上 `VSCode` 前缀。新 ID 不会自动升级，升级步骤见 README。
+- 设置项前缀从 `uiStylePreset.*` 改为 `vscodeUiStylePreset.*`。首次启动时自动迁移：先删除旧前缀的设置，再把它们的值写到新前缀下（新前缀已有设置的项不覆盖）。
+- 修改设置后不再自动改写 VS Code 安装目录里的文件，改为弹出提示：「应用并重启」写入新样式并重启 VS Code，「暂不」保持当前样式且同一份设置不再重复提示。
+- 启动时只有当前设置是之前应用过的（例如 VS Code 更新后补丁丢失）才会自动写入，其余情况只提示。
+- 注入到 VS Code 文件里的标记（`/* UI Style Preset Start */` 等）保持不变，已有的样式仍可正常识别和回滚。
+
 ## 0.1.6
 
 - 修复：终端右侧滚动条点击穿透（点轨道、拖滑块都没反应，滚轮正常）。原因是 `.monaco-workbench .xterm-screen` 的 `width: 100% !important` 让屏幕元素铺满，盖住了滚动条所在的窄条（它的 z-index 31 高于滚动条的 11），点击都落到了终端文本上；已去掉这条声明。

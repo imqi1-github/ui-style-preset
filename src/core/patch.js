@@ -274,6 +274,12 @@ function escapeQuote(str) {
 	return String(str).replaceAll("'", "\\'").replaceAll('"', '\\"');
 }
 
+// 配置指纹：只取会写进安装目录文件的部分（不含骨架屏占位数量）。
+function configKey(options) {
+	const { iconCount, ...rest } = options;
+	return crypto.createHash('sha256').update(JSON.stringify(rest)).digest('hex');
+}
+
 /**
  * Accept the canonical enum values and a few friendly aliases.
  * Returns 'vscode' (native / no preset CSS) or 'jetbrains'.
@@ -698,24 +704,67 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		return result;
 	}
 
-	function apply(config = {}) {
+	// 按 config 算出每个目标文件应有的内容。不改动安装目录里的任何文件
+	// （只会像 apply 一样把缺失的原始备份补到 stateDir）。
+	function plan(config = {}) {
 		const preset = normalizePreset(config.sidebarStyle);
-		const active = preset !== EMPTY_PRESET;
 		const options = {
 			presetCss: readPresetCss(presetDir, preset),
-			auxSnap: active,
-			injectScript: active,
+			auxSnap: preset !== EMPTY_PRESET,
+			injectScript: preset !== EMPTY_PRESET,
 			iconCount: (config.iconCount | 0) || 0,
 			font: {
 				monospace: (config.font && config.font.monospace) || '',
 				sansSerif: (config.font && config.font.sansSerif) || '',
-			},
-			webview: {
-				stylesheet: (config.webview && config.webview.stylesheet) || {},
-				enable: !config.webview || config.webview.enable !== false,
-				removeCSP: !config.webview || config.webview.removeCSP !== false,
-			},
+				},
+				webview: {
+					stylesheet: (config.webview && config.webview.stylesheet) || {},
+					enable: !config.webview || config.webview.enable !== false,
+					removeCSP: !config.webview || config.webview.removeCSP !== false,
+				},
+			};
+		// 这份配置的指纹（不含骨架屏占位数量）。state 里记下「用户确认应用过的配置」，
+		// 扩展据此判断启动时是该静默恢复（VS Code 更新后补丁丢失），还是该等用户确认。
+		const configHash = configKey(options);
+		return { preset, options, configHash, contents: buildContents(options) };
+	}
+
+	// 比对「安装目录里的现状」和「按 config 应有的内容」，不写任何文件。
+	// external.js 只差骨架屏占位数量（ICON_COUNT）时不算过期：那一行由扩展静默同步，
+	// 不需要用户确认，也不需要重启。
+	function check(config = {}) {
+		const { options, contents, configHash } = plan(config);
+		const staleFiles = [];
+		let iconCountStale = false;
+		for (const [key, content] of Object.entries(contents)) {
+			const before = readFileIfExists(targets[key].file);
+			if (before === content) continue;
+			if (key === 'externalJs' && before !== null && setExternalIconCount(before, options.iconCount) === content) {
+				iconCountStale = true;
+				continue;
+			}
+			staleFiles.push(key);
+		}
+		const extJs = targets.externalJs;
+		if (!(extJs.kind in contents) && fs.existsSync(extJs.file)) staleFiles.push(extJs.kind);
+		return {
+			upToDate: staleFiles.length === 0,
+			staleFiles,
+			iconCountStale,
+			// 之前用完全相同的配置应用过（例如 VS Code 更新后补丁丢失）。
+			previouslyApplied: readState().configHash === configHash,
+			configHash,
 		};
+	}
+
+	// 把一份配置记为「用户确认应用过」。只在磁盘内容已验证与它一致时调用。
+	function markApplied(configHash) {
+		if (!configHash || readState().configHash === configHash) return;
+		writeState({ configHash, updatedAt: new Date().toISOString() });
+	}
+
+	function apply(config = {}) {
+		const { options, contents, configHash, preset } = plan(config);
 
 		// Make sure every existing target has a pristine baseline recorded before writing.
 		for (const target of Object.values(targets)) {
@@ -726,7 +775,6 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 			ensureBackup(target);
 		}
 
-		const contents = buildContents(options);
 		const changedFiles = [];
 		for (const [key, content] of Object.entries(contents)) {
 			const target = targets[key];
@@ -751,8 +799,8 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 			.filter((f) => fs.existsSync(f));
 		updateProductChecksum(paths.productJson, paths.outDir, patchedFiles);
 
-		if (changedFiles.length > 0) {
-			writeState({ preset, applied: true, updatedAt: new Date().toISOString() });
+		if (changedFiles.length > 0 || readState().configHash !== configHash) {
+			writeState({ preset, applied: true, configHash, updatedAt: new Date().toISOString() });
 		}
 		return {
 			changed: changedFiles.length > 0,
@@ -792,7 +840,7 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 			.filter((f) => fs.existsSync(f));
 		updateProductChecksum(paths.productJson, paths.outDir, patchedFiles);
 		if (changedFiles.length > 0) {
-			writeState({ preset: EMPTY_PRESET, applied: false, updatedAt: new Date().toISOString() });
+			writeState({ preset: EMPTY_PRESET, applied: false, configHash: '', updatedAt: new Date().toISOString() });
 		}
 		return { changed: changedFiles.length > 0, changedFiles };
 	}
@@ -807,7 +855,7 @@ function createEngine({ appRoot, stateDir, presetDir }) {
 		};
 	}
 
-	return { paths, targets, apply, rollback, status };
+	return { paths, targets, apply, check, markApplied, rollback, status };
 }
 
 module.exports = {
@@ -870,6 +918,7 @@ module.exports = {
 	patchRendererScript,
 	resolvePaths,
 	findPristine,
+	configKey,
 	updateProductChecksum,
 	createEngine,
 };

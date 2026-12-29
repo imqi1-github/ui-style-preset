@@ -12,7 +12,7 @@
  *   1. 构建 VSIX（dist/<publisher>.<name>-<version>.vsix）
  *   2. 清空并重建 .vscode-debug/{profile,extensions}
  *   3. 把构建出的扩展目录装进隔离的 extensions 目录
- *   4. 往隔离 profile 写入 uiStylePreset.sidebarStyle = jetbrains
+ *   4. 往隔离 profile 写入 vscodeUiStylePreset.sidebarStyle = jetbrains
  *   5. 用 --user-data-dir / --extensions-dir 启动隔离实例（不碰你的主环境）
  *
  * 启动后：扩展会在窗口里自动应用预设，弹出提示时点「重启」即可看到样式。
@@ -110,9 +110,9 @@ function main() {
 	fs.mkdirSync(userSettingsDir, { recursive: true });
 	fs.writeFileSync(
 		path.join(userSettingsDir, 'settings.json'),
-		JSON.stringify({ 'uiStylePreset.sidebarStyle': 'jetbrains' }, null, '\t'),
+		JSON.stringify({ 'vscodeUiStylePreset.sidebarStyle': 'jetbrains' }, null, '\t'),
 	);
-	log('已写入隔离设置: uiStylePreset.sidebarStyle = jetbrains');
+	log('已写入隔离设置: vscodeUiStylePreset.sidebarStyle = jetbrains');
 
 	// 5. 启动隔离实例
 	const codeExe = findCodeExe();

@@ -1,16 +1,16 @@
 {
-	"name": "ui-style-preset",
-	"displayName": "UI Style Preset（侧边栏风格预设）",
+	"name": "vscode-ui-style-preset",
+	"displayName": "VSCode UI Style Preset（侧边栏风格预设）",
 	"description": "仿 Custom UI Style 的本地 UI 风格预设扩展：用一条设置项切换侧边栏风格（VSCode 原生 / 仿 JetBrains IDE 竖向风格），内置本地编写的全部自定义 CSS。",
-	"version": "0.1.6",
+	"version": "0.2.0",
 	"publisher": "imqi1",
 	"repository": {
 		"type": "git",
-		"url": "https://github.com/imqi1-github/ui-style-preset.git"
+		"url": "https://github.com/imqi1-github/vscode-ui-style-preset.git"
 	},
-	"homepage": "https://github.com/imqi1-github/ui-style-preset#readme",
+	"homepage": "https://github.com/imqi1-github/vscode-ui-style-preset#readme",
 	"bugs": {
-		"url": "https://github.com/imqi1-github/ui-style-preset/issues"
+		"url": "https://github.com/imqi1-github/vscode-ui-style-preset/issues"
 	},
 	"license": "MIT",
 	"engines": {
@@ -30,20 +30,20 @@
 	"contributes": {
 		"commands": [
 			{
-				"command": "uiStylePreset.apply",
+				"command": "vscodeUiStylePreset.apply",
 				"title": "应用当前预设并重新加载窗口",
-				"category": "UI Style Preset"
+				"category": "VSCode UI Style Preset"
 			},
 			{
-				"command": "uiStylePreset.rollback",
+				"command": "vscodeUiStylePreset.rollback",
 				"title": "移除预设（还原为未注入状态）并重新加载窗口",
-				"category": "UI Style Preset"
+				"category": "VSCode UI Style Preset"
 			}
 		],
 		"configuration": {
-			"title": "UI Style Preset",
+			"title": "VSCode UI Style Preset",
 			"properties": {
-				"uiStylePreset.sidebarStyle": {
+				"vscodeUiStylePreset.sidebarStyle": {
 					"scope": "application",
 					"type": "string",
 					"enum": [
@@ -57,41 +57,41 @@
 					"default": "vscode",
 					"markdownDescription": "侧边栏风格：`vscode` = VSCode 原生；`jetbrains` = 仿 JetBrains IDE 竖向风格（`presets/jetbrains-sidebar.css`）。所有本地编写的 UI CSS 都由这一条设置统一控制开关。"
 				},
-				"uiStylePreset.font.monospace": {
+				"vscodeUiStylePreset.font.monospace": {
 					"scope": "application",
 					"type": "string",
 					"default": "",
 					"description": "全局等宽字体（作用于编辑器/终端/界面等宽文本，留空则不修改）"
 				},
-				"uiStylePreset.font.sansSerif": {
+				"vscodeUiStylePreset.font.sansSerif": {
 					"scope": "application",
 					"type": "string",
 					"default": "",
 					"description": "全局无衬线字体（作用于界面文本与 webview，留空则不修改）"
 				},
-				"uiStylePreset.webview.stylesheet": {
+				"vscodeUiStylePreset.webview.stylesheet": {
 					"scope": "application",
 					"type": "object",
 					"default": {},
 					"description": "注入到 webview（如 Markdown 预览、扩展面板）的 CSS 对象"
 				},
-				"uiStylePreset.webview.enable": {
+				"vscodeUiStylePreset.webview.enable": {
 					"scope": "application",
 					"type": "boolean",
 					"default": true,
 					"description": "是否注入 webview 样式"
 				},
-				"uiStylePreset.webview.removeCSP": {
+				"vscodeUiStylePreset.webview.removeCSP": {
 					"scope": "application",
 					"type": "boolean",
 					"default": true,
 					"description": "移除 webview 的 Content-Security-Policy 限制（否则按脚本内容重算 sha256）"
 				},
-				"uiStylePreset.watch": {
+				"vscodeUiStylePreset.watch": {
 					"scope": "application",
 					"type": "boolean",
 					"default": true,
-					"description": "修改 uiStylePreset.* 设置后自动应用并提示重新加载窗口"
+					"description": "修改 VSCode UI Style Preset 设置后，提示是否应用新的样式（不自动改写文件）"
 				}
 			}
 		}

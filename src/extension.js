@@ -7,8 +7,17 @@ const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const { createEngine, normalizePreset, setExternalIconCount } = require('./core/patch');
 
-const CONFIG_SCOPE = 'uiStylePreset';
-const PAUSED_KEY = 'uiStylePreset.paused';
+const CONFIG_SCOPE = 'vscodeUiStylePreset';
+// 旧版本（扩展叫 UI Style Preset 时）使用的设置前缀，首次启动时迁移到新前缀。
+const LEGACY_CONFIG_SCOPE = 'uiStylePreset';
+const PAUSED_KEY = 'vscodeUiStylePreset.paused';
+// 上次在「是否应用新的样式」提示里选了「暂不」的配置指纹。
+const DISMISSED_KEY = 'vscodeUiStylePreset.dismissed';
+// 旧设置只需迁移一次，完成后记在这里。
+const LEGACY_MIGRATED_KEY = 'vscodeUiStylePreset.legacyMigrated';
+const APPLY_AND_RESTART = '应用并重启';
+const POSTPONE = '暂不';
+const CONFIG_KEYS = ['sidebarStyle', 'font.monospace', 'font.sansSerif', 'webview.stylesheet', 'webview.enable', 'webview.removeCSP', 'watch'];
 
 function debounce(fn, delay) {
 	let timer;
@@ -21,7 +30,7 @@ function debounce(fn, delay) {
 }
 
 function activate(context) {
-	const output = vscode.window.createOutputChannel('UI Style Preset');
+	const output = vscode.window.createOutputChannel('VSCode UI Style Preset');
 	context.subscriptions.push(output);
 	const log = (message) => output.appendLine(`[${new Date().toISOString()}] ${message}`);
 
@@ -52,7 +61,45 @@ function activate(context) {
 		};
 	}
 
-	const RESTART_MSG = 'UI Style Preset：设置已更新，需要完全退出并重启 VS Code 后生效';
+	// 引擎比较文件时用的配置：附带当前工作区的骨架屏占位数量。
+	function engineConfig(cfg) {
+		return { sidebarStyle: cfg.sidebarStyle, font: cfg.font, webview: cfg.webview, iconCount: readAuxBarIconCount() };
+	}
+
+	// 旧版本的设置项是 uiStylePreset.*。首次以新前缀启动时，先删除用户级设置里的旧项，
+	// 再把它们的值写到新前缀下（新前缀已有显式设置的项不覆盖），现有用户不用手动迁移。
+	// 新值写入失败时把旧值写回去，下次启动再试。
+	async function migrateLegacySettings() {
+		if (context.globalState.get(LEGACY_MIGRATED_KEY, false)) return;
+		const target = vscode.ConfigurationTarget.Global;
+		const legacy = vscode.workspace.getConfiguration(LEGACY_CONFIG_SCOPE);
+		const current = vscode.workspace.getConfiguration(CONFIG_SCOPE);
+		let migrated = 0;
+		try {
+			for (const key of CONFIG_KEYS) {
+				const oldValue = legacy.inspect(key);
+				if (!oldValue || oldValue.globalValue === undefined) continue;
+				if (current.inspect(key).globalValue !== undefined) {
+					await legacy.update(key, undefined, target);
+					continue;
+				}
+				const value = oldValue.globalValue;
+				await legacy.update(key, undefined, target);
+				try {
+					await current.update(key, value, target);
+					migrated += 1;
+				} catch (error) {
+					await legacy.update(key, value, target);
+					throw error;
+				}
+			}
+		} catch (error) {
+			log(`迁移旧设置失败：${error && error.message ? error.message : error}`);
+			return;
+		}
+		await context.globalState.update(LEGACY_MIGRATED_KEY, true);
+		if (migrated) log(`已把 ${migrated} 项旧设置（${LEGACY_CONFIG_SCOPE}.*）迁移到 ${CONFIG_SCOPE}.*`);
+	}
 
 	// 完全退出并重启 VS Code（沿用 custom-ui-style 的成熟做法，经实测可靠）：
 	//   taskkill /F 强杀当前进程 -> PowerShell 轮询等待进程退出 -> 用 bin\code.cmd 重新拉起。
@@ -99,17 +146,12 @@ function activate(context) {
 
 	function applyPreset(cfg) {
 		try {
-			const result = engine.apply({
-				sidebarStyle: cfg.sidebarStyle,
-				font: cfg.font,
-				webview: cfg.webview,
-				iconCount: readAuxBarIconCount(),
-			});
+			const result = engine.apply(engineConfig(cfg));
 			log(`apply preset=${cfg.sidebarStyle} changed=${result.changed} files=[${result.changedFiles.join(',')}]`);
 			return result;
 		} catch (error) {
 			log(`apply failed: ${error && error.stack ? error.stack : error}`);
-			vscode.window.showErrorMessage(`UI Style Preset 应用失败：${error.message}`);
+			vscode.window.showErrorMessage(`VSCode UI Style Preset 应用失败：${error.message}`);
 			return { changed: false, changedFiles: [], error: true };
 		}
 	}
@@ -132,20 +174,58 @@ function activate(context) {
 		}
 	}
 
+	// 写入配置对应的样式，并把它记为「用户确认应用过」。
+	// 返回是否写入成功（无论文件有没有变化）。
+	function applyPresetTrusted(cfg) {
+		const result = applyPreset(cfg);
+		if (result.error) return false;
+		if (normalizePreset(cfg.sidebarStyle) !== 'vscode') syncExternalIconCount();
+		engine.markApplied(engine.check(engineConfig(cfg)).configHash);
+		return true;
+	}
+
+	// 设置变化后不再自动改写安装目录里的文件，只提醒用户；用户确认后才应用并重启。
+	// 同一份配置被「暂不」过就不再弹，直到配置再次变化。
+	let promptBusy = false;
+	let dismissedKey = context.globalState.get(DISMISSED_KEY, '') || null;
+
+	async function promptForConfigChange(cfg) {
+		const key = engine.check(engineConfig(cfg)).configHash;
+		if (promptBusy || dismissedKey === key) return;
+		promptBusy = true;
+		try {
+			const choice = await vscode.window.showInformationMessage(
+				'VSCode UI Style Preset：设置已修改，是否应用新的样式？',
+				APPLY_AND_RESTART,
+				POSTPONE,
+			);
+			if (choice === APPLY_AND_RESTART) {
+				dismissedKey = null;
+				await context.globalState.update(DISMISSED_KEY, '');
+				await context.globalState.update(PAUSED_KEY, false);
+				if (applyPresetTrusted(cfg)) relaunchVsCode();
+			} else if (choice === POSTPONE) {
+				dismissedKey = key;
+				await context.globalState.update(DISMISSED_KEY, key);
+			}
+		} finally {
+			promptBusy = false;
+		}
+	}
+
 	context.subscriptions.push(
-		vscode.commands.registerCommand('uiStylePreset.apply', async () => {
+		vscode.commands.registerCommand('vscodeUiStylePreset.apply', async () => {
 			await context.globalState.update(PAUSED_KEY, false);
 			const cfg = getConfig();
-			const result = applyPreset(cfg);
-			if (result.error) return;
-			if (normalizePreset(cfg.sidebarStyle) !== 'vscode') syncExternalIconCount();
-			if (!result.changed) {
+			const check = engine.check(engineConfig(cfg));
+			if (!applyPresetTrusted(cfg)) return;
+			if (check.upToDate) {
 				vscode.window.showInformationMessage(`当前预设 "${cfg.sidebarStyle}" 已应用，无需重新加载`);
 				return;
 			}
 			void notifyRestart('UI 风格预设已应用，请完全退出并重启 VS Code 后生效');
 		}),
-		vscode.commands.registerCommand('uiStylePreset.rollback', async () => {
+		vscode.commands.registerCommand('vscodeUiStylePreset.rollback', async () => {
 			await context.globalState.update(PAUSED_KEY, true);
 			try {
 				const result = engine.rollback();
@@ -156,26 +236,29 @@ function activate(context) {
 				}
 			} catch (error) {
 				log(`rollback failed: ${error && error.stack ? error.stack : error}`);
-				vscode.window.showErrorMessage(`UI Style Preset 还原失败：${error.message}`);
+				vscode.window.showErrorMessage(`VSCode UI Style Preset 还原失败：${error.message}`);
 				return;
 			}
 			void notifyRestart('已移除 UI 风格预设，请完全退出并重启 VS Code 后生效');
 		}),
 	);
 
+	// 监听设置变化：只提示，不自动应用（用户确认后才写入文件并重启）。
 	const onConfigChange = debounce(async (event) => {
 		if (!event.affectsConfiguration(CONFIG_SCOPE)) return;
 		const cfg = getConfig();
 		if (!cfg.watch) {
-			log('配置已修改，但 uiStylePreset.watch=false，跳过自动应用');
+			log('配置已修改，但自动提示已关闭（watch=false），跳过提示');
 			return;
 		}
-		await context.globalState.update(PAUSED_KEY, false);
-		const result = applyPreset(cfg);
-		if (result.error) return;
-		// 修改设置后统一提示需要重启 VS Code 才会生效（不自动重载，避免打断当前工作）。
-		log(`设置已变更，已写入预设文件（changed=${result.changed}）；需要完全退出并重启 VS Code 后生效`);
-		void notifyRestart(RESTART_MSG);
+		// 只在「配置和磁盘上的样式不一致」且「不是已确认过的配置」时提示。
+		const check = engine.check(engineConfig(cfg));
+		if (!check.upToDate && !check.previouslyApplied) {
+			void promptForConfigChange(cfg);
+		} else if (check.iconCountStale) {
+			// 只差骨架屏占位数量：静默同步，不提示。
+			syncExternalIconCount();
+		}
 	}, 600);
 	context.subscriptions.push(onConfigChange, vscode.workspace.onDidChangeConfiguration(onConfigChange));
 
@@ -183,14 +266,29 @@ function activate(context) {
 		log('已通过 rollback 暂停自动应用，跳过启动时应用');
 		return;
 	}
-	const started = applyPreset(getConfig());
-	// 直接覆盖右侧栏（Secondary Side Bar）的默认可见性设置，让它启动即打开，
-	// 不调用 focusAuxiliaryBar 之类的命令（避免抢焦点 / 时机问题）。
-	overrideSecondarySideBarVisibility();
-	if (started.error) return;
-	if (normalizePreset(getConfig().sidebarStyle) !== 'vscode') syncExternalIconCount();
-	if (!started.changed) return;
-	void notifyRestart('UI Style Preset 已应用预设，请完全退出并重启 VS Code 后生效');
+	// 先迁移旧设置，再按迁移后的配置判断；迁移期间触发的配置变更由上面的监听处理。
+	migrateLegacySettings().then(() => {
+		const cfg = getConfig();
+		const check = engine.check(engineConfig(cfg));
+		// 启动时只有一种情况会自动写安装目录里的文件：当前配置是用户以前确认应用过的
+		// （例如 VS Code 更新后补丁丢失），这时静默恢复。其余情况（新装、或上次改了设置
+		// 但选了「暂不」）只提示，不自动应用。
+		if (!check.upToDate && check.previouslyApplied) {
+			const started = applyPreset(cfg);
+			if (!started.error && started.changed) {
+				log(`启动时恢复用户已确认的配置 files=[${started.changedFiles.join(',')}]`);
+				void notifyRestart('VSCode UI Style Preset 已恢复之前应用的样式，请完全退出并重启 VS Code 后生效');
+			}
+		} else if (!check.upToDate) {
+			// 未确认的配置：不写文件。上次已经选过「暂不」的配置不再提示，想应用时用
+			// 命令面板里的「应用当前预设」。
+			const dismissed = context.globalState.get(DISMISSED_KEY, '') === check.configHash;
+			log(`当前配置尚未应用（stale=[${check.staleFiles.join(',')}]）${dismissed ? '，用户已选择暂不' : '，等待用户确认'}`);
+			if (!dismissed) void promptForConfigChange(cfg);
+		}
+		// 右侧栏的可见性设置和打开动作与是否写入文件无关，只要当前配置启用了预设就处理。
+		if (normalizePreset(cfg.sidebarStyle) !== 'vscode') overrideSecondarySideBarVisibility();
+	});
 }
 
 function overrideSecondarySideBarVisibility() {
