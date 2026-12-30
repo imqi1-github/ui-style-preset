@@ -257,6 +257,34 @@ test('rail phantom patch is skipped entirely when an anchor is missing or ambigu
 	assert.ok(!out.includes('_uispRail'), 'no half-applied patch');
 });
 
+// 精简版 PaneCompositeBar（左侧栏 / 右侧栏 / 面板共用的图标条）相关片段：选项构建、溢出容量、图标尺寸测量。
+const AUX_COMPOSITE_BAR = [
+	'createCompositeBar(e){return this._register(this.instantiationService.createInstance(Eft,e,{icon:this.options.icon,compact:this.options.compact,orientation:this.options.orientation,activityHoverOptions:{position:()=>2},compositeSize:this.options.compositeSize}))}',
+	'updateCompositeSwitcher(e){let t=this.compositeSwitcherBar;if(!t||!this.dimension)return;let c=this.options.orientation===1?this.dimension.height:this.dimension.width;for(let u=0;u<1;u++){}}',
+	'computeSizes(e){let i=this.compositeSwitcherBar,n=i.viewItems.length;e.map((r,a)=>this.compositeSizeInBar.set(r.id,this.options.orientation===1?i.getHeight(n+a):i.getWidth(n+a)))}',
+].join('');
+
+test('vertical aux composite bar uses height for overflow so narrow right panel keeps vertical icons', () => {
+	const on = patch.patchRendererScript(AUX_COMPOSITE_BAR, { mono: '', sans: '', auxSnap: true });
+	assert.ok(on.includes('verticalAux:this.part==="workbench.parts.auxiliarybar"&&this.paneCompositePart.getCompositeBarPosition()===1'), 'aux bar marked vertical only in title bar position');
+	assert.ok(on.includes('c=this.options.verticalAux||this.options.orientation===1?this.dimension.height:this.dimension.width;'));
+	assert.ok(on.includes('this.options.verticalAux||this.options.orientation===1?i.getHeight(n+a):i.getWidth(n+a)'));
+	// 片段本身是类方法体，包成 class 再校验语法
+	assert.doesNotThrow(() => new Function(`class X{${on}}`), 'patched source must stay syntactically valid');
+
+	const onAgain = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: true });
+	assert.equal(onAgain, on, 'idempotent');
+	// 切回 vscode 布局时全部还原，按宽度收起图标的行为保持原生
+	const off = patch.patchRendererScript(on, { mono: '', sans: '', auxSnap: false });
+	assert.equal(off, AUX_COMPOSITE_BAR, 'native preset restores original composite bar');
+
+	// 缺一个锚点则整体跳过，不打出半截 patch
+	const missing = AUX_COMPOSITE_BAR.replace('orientation:this.options.orientation,activityHoverOptions:', 'orientation:this.options.orientation,changedActivityHoverOptions:');
+	assert.ok(missing.includes('changedActivityHoverOptions:') && !missing.includes('{icon:this.options.icon,compact:this.options.compact,orientation:this.options.orientation,activityHoverOptions:'));
+	const out = patch.patchRendererScript(missing, { mono: '', sans: '', auxSnap: true });
+	assert.equal(out, missing, 'no half-applied patch');
+});
+
 test('preset CSS scopes the fallback shrink rules to the non-phantom mode', () => {
 	const css = patch.readPresetCss(path.join(__dirname, '..', 'presets'), 'jetbrains');
 	assert.match(css, /--ui-aux-rail-gap: 0px;/);
@@ -270,9 +298,17 @@ test('preset CSS scopes the fallback shrink rules to the non-phantom mode', () =
 	assert.match(css, /animation: uisp-skeleton-breathe/);
 	assert.match(css, /@keyframes uisp-skeleton-breathe/);
 	assert.match(patch.EXTERNAL_JS_SOURCE, /li\.className = 'action-item icon uisp-skeleton';/);
-	// 收起态窄轨不画白色描边（#d8d8d8），保留 1px 透明边框维持尺寸
+	// 收起态窄轨边框与左侧活动栏一致（使用同一组边框颜色变量，不再透明 / 白色描边）
 	assert.doesNotMatch(css, /#d8d8d8/i);
-	assert.match(css, /\.noauxiliarybar \.part\.auxiliarybar \{[^}]*border: 1px solid transparent !important;/);
+	assert.doesNotMatch(css, /\.noauxiliarybar \.part\.auxiliarybar \{[^}]*border: 1px solid transparent !important;/);
+	assert.match(
+		css,
+		/\.noauxiliarybar \.part\.auxiliarybar \{[^}]*border: 1px solid var\(--vscode-modernActivityBar-border, var\(--vscode-surface-border, var\(--vscode-widget-border, transparent\)\)\) !important;/,
+	);
+	assert.match(
+		css,
+		/\.modern-ui-compact\.noauxiliarybar \.part\.auxiliarybar \{[^}]*border: 1px solid var\(--vscode-modernActivityBar-border, var\(--vscode-surface-border, var\(--vscode-widget-border, transparent\)\)\) !important;/,
+	);
 });
 
 test('setExternalIconCount rewrites the placeholder count line and leaves the rest untouched', () => {

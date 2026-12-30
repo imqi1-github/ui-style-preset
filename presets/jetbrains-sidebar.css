@@ -372,8 +372,8 @@
   visibility: visible !important;
   width: var(--ui-aux-rail-width) !important;
   margin: 0 var(--ui-aux-rail-margin) var(--ui-aux-rail-margin) var(--ui-aux-rail-gap) !important;
-  /* 透明边框：去掉收起态窄轨的白色描边，同时保留 1px 边框占位，窄轨内的标题 / 图标仍按原尺寸居中 */
-  border: 1px solid transparent !important;
+  /* 与左侧活动栏一致：左侧活动栏（floating-panels）的边框用同一组颜色变量 */
+  border: 1px solid var(--vscode-modernActivityBar-border, var(--vscode-surface-border, var(--vscode-widget-border, transparent))) !important;
   border-radius: var(--vscode-cornerRadius-large, 8px) !important;
   overflow: hidden !important;
   background: var(--vscode-activityBar-background) !important;
@@ -435,7 +435,7 @@
 .monaco-workbench.floating-panels.modern-ui-compact.noauxiliarybar .part.auxiliarybar {
   width: var(--ui-aux-compact-width) !important;
   margin: 0 !important;
-  border: 1px solid var(--vscode-surface-border, #e5e5e5) !important;
+  border: 1px solid var(--vscode-modernActivityBar-border, var(--vscode-surface-border, var(--vscode-widget-border, transparent))) !important;
   border-radius: 0 !important;
   height: 100% !important;
 }

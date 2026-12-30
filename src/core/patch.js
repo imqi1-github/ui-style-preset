@@ -86,6 +86,29 @@ const EARLY_RETURN_ORIGINAL =
 	'if(this.pinnedViewContainersValue===this.getStoredPinnedViewContainersValue())return;';
 const EARLY_RETURN_PATCHED = 'if(!1)return;';
 
+// PaneCompositeBar 计算图标是否溢出时按「宽度」判断。JetBrains 预设下右侧栏的图标通过 CSS
+// 竖向排列，缩小右侧栏面板宽度不应把竖着的图标收进溢出菜单（仅 vscode 布局需要按宽度收起）。
+// 给辅助栏的 composite bar 打上 verticalAux 标记，让它改用高度作为容量、按高度测量图标项。
+// 条件：确实是右侧栏（part），且图标条在标题栏竖向区域（getCompositeBarPosition()===1）。
+// paneCompositePart 是 PaneCompositePart，其子类 AuxiliaryBarPart 实现了 getCompositeBarPosition()。
+const AUX_VERTICAL_OPTIONS_ORIGINAL =
+	'{icon:this.options.icon,compact:this.options.compact,orientation:this.options.orientation,activityHoverOptions:';
+const AUX_VERTICAL_OPTIONS_PATCHED =
+	'{icon:this.options.icon,compact:this.options.compact,orientation:this.options.orientation,verticalAux:this.part==="workbench.parts.auxiliarybar"&&this.paneCompositePart.getCompositeBarPosition()===1,activityHoverOptions:';
+const AUX_VERTICAL_CAPACITY_ORIGINAL =
+	'c=this.options.orientation===1?this.dimension.height:this.dimension.width;';
+const AUX_VERTICAL_CAPACITY_PATCHED =
+	'c=this.options.verticalAux||this.options.orientation===1?this.dimension.height:this.dimension.width;';
+const AUX_VERTICAL_SIZE_ORIGINAL =
+	'this.options.orientation===1?i.getHeight(n+a):i.getWidth(n+a)';
+const AUX_VERTICAL_SIZE_PATCHED =
+	'this.options.verticalAux||this.options.orientation===1?i.getHeight(n+a):i.getWidth(n+a)';
+const AUX_VERTICAL_PATCHES = [
+	[AUX_VERTICAL_OPTIONS_ORIGINAL, AUX_VERTICAL_OPTIONS_PATCHED],
+	[AUX_VERTICAL_CAPACITY_ORIGINAL, AUX_VERTICAL_CAPACITY_PATCHED],
+	[AUX_VERTICAL_SIZE_ORIGINAL, AUX_VERTICAL_SIZE_PATCHED],
+];
+
 // --- 收起态「占位窄轨」patch（SplitView 的 ViewItem）---
 // 右侧栏隐藏（noauxiliarybar）时，VS Code 把它的视图宽度算成 0，编辑器按整窗宽度排版；
 // 而 CSS 又在右侧叠了一条窄轨，导致编辑器 / 终端内容比可见区域宽一截（被裁掉）。
@@ -480,6 +503,7 @@ function patchRendererScript(content, options) {
 	out = out.replaceAll(EARLY_RETURN_PATCHED, EARLY_RETURN_ORIGINAL);
 	// 先还原注入的方法（它紧跟在 RAIL_METHODS_ANCHOR 后面），再还原其余四处。
 	for (const [original, patched] of RAIL_PATCHES) out = out.replaceAll(patched, () => original);
+	for (const [original, patched] of AUX_VERTICAL_PATCHES) out = out.replaceAll(patched, () => original);
 	if (options.auxSnap) {
 		out = out.replaceAll(AUX_SNAP_ORIGINAL, AUX_SNAP_PATCHED);
 		out = out.replaceAll(SASH_ENABLE_ORIGINAL, SASH_ENABLE_PATCHED);
@@ -491,6 +515,10 @@ function patchRendererScript(content, options) {
 		// 压缩代码变了就退回到「CSS 叠轨 + 裁剪」的旧行为，而不是打出一个半截 patch）。
 		if (RAIL_PATCHES.every(([original]) => countOccurrences(out, original) === 1)) {
 			for (const [original, patched] of RAIL_PATCHES) out = out.replaceAll(original, () => patched);
+		}
+		// 竖向右侧栏：三个锚点必须同时命中且各只出现一次，否则整体跳过，避免半截 patch。
+		if (AUX_VERTICAL_PATCHES.every(([original]) => countOccurrences(out, original) === 1)) {
+			for (const [original, patched] of AUX_VERTICAL_PATCHES) out = out.replaceAll(original, () => patched);
 		}
 	}
 	return out;
@@ -892,6 +920,13 @@ module.exports = {
 	RAIL_METHODS_ANCHOR,
 	RAIL_METHODS,
 	RAIL_PATCHES,
+	AUX_VERTICAL_OPTIONS_ORIGINAL,
+	AUX_VERTICAL_OPTIONS_PATCHED,
+	AUX_VERTICAL_CAPACITY_ORIGINAL,
+	AUX_VERTICAL_CAPACITY_PATCHED,
+	AUX_VERTICAL_SIZE_ORIGINAL,
+	AUX_VERTICAL_SIZE_PATCHED,
+	AUX_VERTICAL_PATCHES,
 	EXTERNAL_JS_SOURCE,
 	HTML_SCRIPT_START,
 	HTML_SCRIPT_END,
